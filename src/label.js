@@ -1,5 +1,5 @@
 // The words on the little card beside the painting.
-import { sun, moon, tide, weather, ground, degrees } from './heavens.js'; import { now } from './plan.js'; import { special, dayOf, dark, H, MIN, DAY } from './almanac.js'; import { props } from './props.js';
+import { sun, moon, tide, weather, ground, degrees } from './heavens.js'; import { now } from './plan.js'; import { special, dayOf, dark, H, MIN, DAY } from './almanac.js'; import { props } from './props.js'; import { plan } from './plan.js'; import { theTown } from './town.js';
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'], MON = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'], NUM = ['Nobody', 'One person', 'Two people', 'Three people', 'Four people', 'Five people', 'Six people', 'Seven people', 'Eight people', 'Nine people', 'Ten people'];
 export const clock = (t) => { const d = new Date(t), h = d.getUTCHours(), m = String(d.getUTCMinutes()).padStart(2, '0'); return `${h % 12 || 12}:${m} ${h < 12 ? 'a.m.' : 'p.m.'}`; };
 export const today = (t, year = false) => { const d = new Date(t); return `${DAYS[d.getUTCDay()]}, ${MON[d.getUTCMonth()]} ${d.getUTCDate()}${year ? `, ${d.getUTCFullYear()}` : ''}`; };
@@ -12,4 +12,10 @@ export function sky(t) {
 export const heads = (t) => { const n = now(t).tracks.filter((k) => !k.staff && k.segs.some((s) => s.do === 'sit' && t >= s.a && t < s.b)).length; return `${NUM[n] ?? `${n} people`} ${n === 1 ? 'is' : n === 0 ? 'is' : 'are'} sitting down`; };
 /** for anyone who can't see the painting */
 export const describe = (t, town) => `A painting of a café on a harbor street, seen from a window across the road. The sign says Open All Night. It’s ${clock(t)} on ${today(t)} in ${town}. ${sky(t)} ${heads(t)}.`;
+const list = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`);
+/** who's working, who's in that anybody would know, and who to wait for */
+export function who(t) {
+  const P = now(t).plan, folks = theTown().people, staff = [...new Set(P.tracks.filter((k) => k.staff && k.on <= t && k.off > t).map((k) => (k.id === 'nell' ? 'Nell' : folks[k.id]?.name)))].filter(Boolean), names = (v) => v.label.split(' & ').join(', ').split(', '), seen = new Set(), here = P.visits.filter((v) => v.label && v.sit <= t && v.up > t).flatMap(names).filter((x) => !seen.has(x) && seen.add(x));
+  const next = [...P.visits, ...plan(P.n + 1).visits].filter((v) => v.label && v.sit > t + 4 * MIN && !names(v).some((x) => seen.has(x))).sort((a, b) => a.sit - b.sit)[0], out = [`${list(staff)} ${staff.length > 1 ? 'are' : 'is'} behind the counter.`];
+  if (here.length) out.push(here.length > 6 ? `${list(here.slice(0, 5))} are in, and so is nearly everybody else.` : `${list(here)} ${here.length > 1 ? 'are' : 'is'} in.`); if (next) out.push(`${list(names(next))} should be in around ${clock(Math.round(next.sit / 9e5) * 9e5)}`); return out.join(' '); }
 export { DAY, H };
