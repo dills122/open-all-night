@@ -47,7 +47,7 @@ Then open http://localhost:5173. To get the whole thing as one HTML file you can
 | | |
 | --- | --- |
 | Look closer, look around | Scroll or pinch, drag, double-click, or + − and the arrow keys |
-| Sound | M |
+| Sound (the sliders are in the top right corner) | M |
 | Your lamp (somebody might wave) | L |
 | Today’s receipts | R |
 | What is this? | I |
