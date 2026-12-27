@@ -85,7 +85,7 @@ vec4 tx=texture2D(uMap,vUv);b=tx.rgb*vC;if(tx.a<.35)discard;
  bool in_=p.x>-4.12&&p.x<8.&&p.z<0.02&&p.z>-7.&&p.y<3.8;vec3 l;float sh=1.;
  if(in_)l=room(p,n);else l=street(p,n,sh);
  vec3 c=b*l;
- if(vA.z>.5&&uSnow>.01&&!in_){float s=smoothstep(.55-uSnow*.5,.75-uSnow*.35,n.y*.8+(m1-.5)*.5)*smoothstep(0.,.25,uSnow+m2*.2-.08);c=mix(c,vec3(.86,.9,.97)*l,s);}
+ if(vA.z>.5&&uSnow>.01&&!in_){float s=smoothstep(.55-uSnow*.5,.75-uSnow*.35,n.y*.9+(m1-.5)*.22)*smoothstep(0.,.25,uSnow+m2*.2-.08);c=mix(c,vec3(.86,.9,.97)*l,s);}
  if(k>.5&&k<1.5){ // the street
   float pud=smoothstep(.62-uWet*.42,.8-uWet*.36,fbm(p.xz*vec2(.33,.62)+3.))*smoothstep(.05,.4,uWet);float w=max(uWet*.62,pud);c*=1.-.42*uWet;
   if(w>.01&&!in_){vec2 uv=gl_FragCoord.xy/uRes;float r=(1.-pud*.85);vec2 j=vec2((vn(p.xz*vec2(3.,9.))-.5)*.012,(vn(p.xz*vec2(5.,2.)+uT*.02)-.5)*.02)*(.4+r);vec3 rf=vec3(0.);for(int i=0;i<7;i++){float a=(float(i)-1.5)/7.;rf+=min(texture2D(uRefl,uv+j+vec2(0.,-a*(.02+.075*r))).rgb,vec3(3.));}rf/=7.;float fr=.34+.66*pow(1.-max(dot(n,v),0.),2.2);c=mix(c,rf*.95,clamp(w*fr*1.7,0.,.93)*(1.-uSnow*.8));}
@@ -97,7 +97,7 @@ vec4 tx=texture2D(uMap,vUv);b=tx.rgb*vC;if(tx.a<.35)discard;
  if(k>2.5&&k<3.5){c=b*(l+uSunCol*.35*sh*max(dot(-v,uSunDir),0.));} // leaves
  if(k>3.5&&k<4.5){float on=uLit[int(glow+.5)];vec3 s=skyCol(normalize(reflect(-v,n)+vec3(0.,.25,0.)),false);c=mix(b*l*.4+s*.45,vec3(1.,.55,.2)*(.62+.35*m1)*(.6+.5*smoothstep(-1.,1.,vN.y)),on*.92);glow=0.;}
  else c+=b*glow;
- float fd=in_?0.:1.-exp(-max(dist-14.,0.)*(.0011+uFog*.05));c=mix(c,mix(uHor,uGlow,.15)*(1.+.0*dist),fd);
+ float fd=in_?0.:1.-exp(-(max(dist-12.,0.)*.0011+max(dist-15.,0.)*uFog*.05));c=mix(c,mix(uHor,uGlow,.15)*(1.+.0*dist),fd);
  gl_FragColor=vec4(c,hint<0.?0.:clamp(hint,.004,1.));
 #ifdef MAP
  gl_FragColor.a=0.;
