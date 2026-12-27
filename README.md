@@ -29,7 +29,7 @@ Nobody planned this year, or any other. A town is a name, and the name decides i
 
 It’s the same for everyone. Two people looking at the same town at the same moment see the same cup go down on the same table, and hear the same song on the radio, which the radio also made up.
 
-The café everybody starts in is in Kittisea. Type another name in the About card and you’ll get another town, with other people in it.
+The café everybody starts in is in Kittisea. Click the light in the corner, then **Towns**, and type another name. You’ll get another café, with other people in it.
 
 ## Look in
 
@@ -50,6 +50,7 @@ Then open http://localhost:5173. To get the whole thing as one HTML file you can
 | Sound | M |
 | Your lamp (somebody might wave) | L |
 | Today’s receipts | R |
+| What is this? | I |
 
 There’s a back door for whoever’s looking after the place: add `#at=2027-06-18T15:30Z` or `#town=Gullhaven` to the address.
 
@@ -66,7 +67,7 @@ There’s a back door for whoever’s looking after the place: add `#at=2027-06-
 | `src/radio.js` | A small composer: a set of chords, a two-bar idea, and somewhere to take it |
 | `src/sound.js` | The room behind the glass, and the harbor in front of it |
 
-`tools/still.mjs` takes a picture of any moment. `tools/flicker.mjs` looks for anything that flashes. `tools/listen.mjs` records any moment to a sound file. `tools/towns.mjs` runs a few hundred towns to see whose first year is the liveliest.
+`tools/still.mjs` takes a picture of any moment. `tools/flicker.mjs` looks for anything that flashes, and `tools/start.mjs` does the same for the first few seconds after the page opens. `tools/listen.mjs` records any moment to a sound file. `tools/towns.mjs` runs a few hundred towns to see whose first year is the liveliest.
 
 ## Credits
 
