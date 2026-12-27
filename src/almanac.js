@@ -11,11 +11,11 @@ export function year(y) {
   // snow, once or twice after New Year and sometimes before Christmas
   const snows = [at('s1', 12, 32)]; if (r('s2?') < .55) snows.push(at('s2', 38, 58)); if (r('s3?') < .4) snows.push(at('s3', 334, 346)); for (const n of snows) { const len = 2 + Math.floor(r('sl', n) * 3); Y.snow.push(n); B(T(n, 18 + 4 * r('sh', n)), T(n + 1, 9 + 4 * r('se', n)), { wet: .5 + .4 * r('sw', n), cloud: 1, cold: -3, fog: 0, wind: .3 }); B(T(n + 1, 14), T(n + 1 + len, 9), { cold: -2, cloud: .3, wet: 0, fog: 0 }); }
   if (r('white') < .4) { const n = a + 357; Y.snow.push(n); B(T(n, 15), T(n + 1, 7), { wet: .5, cloud: .95, cold: -2, fog: 0 }); B(T(n + 1, 8.5), T(n + 3, 6), { cold: -1.5, cloud: .3, wet: 0, fog: 0 }); }
-  // thick fog, four or five nights
-  for (let i = 0; i < 5; i++) { const n = at('f' + i, 40 + i * 58, 40 + i * 58 + 44); if (Y.snow.some((s) => Math.abs(s - n) < 5)) continue; Y.fog.push(n); B(T(n, 20.5 + 2 * r('fh', i)), T(n + 1, 5 + 2 * r('fe', i)), { fog: 1, cloud: .7, wet: 0, wind: 0 }); }
   // one storm that takes the lights out
   { const n = r('st') < .6 ? at('sn', 280, 325) : at('sn', 52, 74); Y.cut = { n, a: T(n, 21 + r('sc')), b: T(n + 1, 5 + .6 * r('sd')) }; B(T(n, 15), T(n + 1, 5.5), { wet: 1, cloud: 1, wind: 1, fog: 0, cold: 8 }); B(Y.cut.a, Y.cut.b, { dark: 1 }); }
   { const n = at('heat', 178, 215); Y.heat = [n, n + 6 + Math.floor(5 * r('hl'))]; B(T(n, 6), T(Y.heat[1], 22), { cloud: .1, wet: 0, fog: 0, cold: 26 }); } B(T(a + 171, 18), T(a + 173, 6), { cloud: .2, wet: 0, fog: 0 }); Y.regatta = sat(a + 233); B(T(Y.regatta, 5), T(Y.regatta + 1, 2), { cloud: .25, wet: 0, fog: 0, wind: .6 });
+  // thick fog, four or five nights
+  for (let i = 0; i < 5; i++) { const n = at('f' + i, 40 + i * 58, 40 + i * 58 + 44); if ([...Y.snow, Y.cut.n, Y.regatta].some((s) => Math.abs(s - n) < 5) || (n > Y.heat[0] - 3 && n < Y.heat[1] + 3)) continue; Y.fog.push(n); B(T(n, 20.5 + 2 * r('fh', i)), T(n + 1, 5 + 2 * r('fe', i)), { fog: 1, cloud: .7, wet: 0, wind: 0 }); }
   B(T(num(`${y}-12-31`), 20), T(num(`${y}-12-31`), 27), { cloud: .12, wet: 0, fog: 0 }); if (y === 2026) B(T(OPENING, 17), T(OPENING + 1, 4.5), { wet: .42, cloud: .8, fog: 0, cold: 5 });
   years.set(y, Y); return Y;
 }
