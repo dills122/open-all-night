@@ -4,6 +4,8 @@ import { U, depthMat, setHour } from './light.js';
 import { Painter } from './paint.js';
 import { clamp } from './kit.js';
 import { Overlay } from './overlay.js';
+/** where the café's window is on the canvas: left, bottom, right, top */
+export const SHOP = [.6, .3, 1.6, .56];
 export const ASPECT = 2, FOV = 31.5, EYE = [-1.6, 4.5, 19.5], AIM = [.15, 2.95, 0];
 const R = new T.Matrix4().makeScale(1, -1, 1);
 export class View {
@@ -16,8 +18,10 @@ export class View {
     this.refl = new T.WebGLRenderTarget(4, 4, { type: this.paint.scene.texture.type }); U.uRefl.value = this.refl.texture; place.scene.traverse((m) => { if (m.renderOrder) m.layers.set(1); }); this.rect = { x: .5, y: 0, w: 1, h: 1 }; this.zoom = 1; this.cx = 1; this.cy = .5;
   }
   size(w, h, q = 1, k = .75) { this.W = w; this.H = h; const pw = Math.round(w * q), ph = Math.round(h * q); this.gl.setSize(pw, ph, false); this.paint.size(pw, ph, k); this.refl.setSize(this.paint.sw >> 1, this.paint.sh >> 1); this.look(this.cx, this.cy, this.zoom); }
-  /** cx, cy: the middle of what you see, on a canvas 2 wide and 1 tall */
-  look(cx, cy, zoom) { const a = this.W / this.H, w0 = Math.min(ASPECT, a), h0 = w0 / a; this.zoom = clamp(zoom, 1, 6); const w = w0 / this.zoom, h = h0 / this.zoom; this.cx = clamp(cx, w / 2, ASPECT - w / 2); this.cy = clamp(cy, h / 2, 1 - h / 2); this.rect = { x: this.cx - w / 2, y: this.cy - h / 2, w, h }; const F = 1000; for (const c of [this.cam, this.mir]) c.setViewOffset(F * ASPECT, F, this.rect.x * F, (1 - this.rect.y - h) * F, w * F, h * F); }
+  /** what you'd see. cx, cy: the middle of it, on a canvas 2 wide and 1 tall. A tall screen gets extra sky and extra street, so the café still fits */
+  frame({ x, y, z }) { const a = this.W / this.H, h0 = clamp(1.16 / a, Math.min(1, ASPECT / a), 1.72), h = h0 / clamp(z, 1, 6), w = h * a, extra = Math.max(0, h0 - 1), lo = -extra * .4, hi = 1 + extra * .6; const cx = w >= ASPECT ? 1 : clamp(x, w / 2, ASPECT - w / 2), cy = clamp(y, lo + h / 2, hi - h / 2); return { x: cx - w / 2, y: cy - h / 2, w, h, cx, cy }; }
+  fit(x, y, z) { z = clamp(z, 1, 6); const r = this.frame({ x, y, z }); return { x: r.cx, y: r.cy, z }; }
+  look(cx, cy, zoom) { const r = this.rect = this.frame({ x: cx, y: cy, z: zoom }); this.zoom = clamp(zoom, 1, 6); this.cx = r.cx; this.cy = r.cy; const F = 1000; for (const c of [this.cam, this.mir]) c.setViewOffset(F * ASPECT, F, r.x * F, (1 - r.y - r.h) * F, r.w * F, r.h * F); }
   draw() {
     const { gl, place: { scene }, paint } = this; gl.info.reset(); U.uT.value = this.t ?? 0;
     const d = U.uSunDir.value, sc = this.sunCam; sc.position.set(d.x * 50 - 1, d.y * 50 + 2, d.z * 50 - 4); sc.lookAt(-1, 2, -4); sc.updateMatrixWorld(); U.uSunMat.value.multiplyMatrices(sc.projectionMatrix, sc.matrixWorldInverse);

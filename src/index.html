@@ -4,10 +4,49 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Open All Night</title>
+<meta name="description" content="A painting of a café that keeps real time. Nobody wrote what happens next.">
+<meta name="theme-color" content="#0d141a">
 <style>/*style*/</style>
 </head>
 <body>
-<canvas id="cv"></canvas>
+<canvas id="cv" role="img" tabindex="0" aria-label="A painting of an all-night café, seen from a window across the road."></canvas>
+<div id="lamp" aria-hidden="true"></div>
+<section id="card" aria-label="About this painting">
+<h1>Open All Night</h1>
+<p id="when"></p>
+<p id="sky"></p>
+<nav>
+<button id="bSound" aria-pressed="false">Sound</button>
+<button id="bLamp" aria-pressed="false">Your lamp</button>
+<button id="bRoll" aria-expanded="false" aria-controls="roll">Receipts</button>
+<button id="bAbout" aria-expanded="false" aria-controls="about">About</button>
+</nav>
+</section>
+<aside id="roll" aria-label="The till roll" hidden>
+<div class="paper">
+<header><button id="prev" aria-label="The day before">‹</button><h2 id="rollDay"></h2><button id="next" aria-label="The day after">›</button></header>
+<p id="chalk"></p>
+<ol id="slips"></ol>
+</div>
+<button class="x" data-close="roll" aria-label="Close the receipts">Close</button>
+</aside>
+<aside id="about" aria-label="How it works" hidden>
+<div class="paper">
+<h2>Open All Night</h2>
+<p class="medium">Clock, weather and toast</p>
+<p>This is a real place, in the sense that it’s there when you aren’t. It runs on the actual date and time, set to Greenwich. The sun, the moon and the tide are where they should be.</p>
+<p>The people in it have habits, and the habits have a way of turning into stories. Nobody wrote them down first. The town works out each day from the one before, so <b>nobody knows what happens next, including whoever made it</b>.</p>
+<p>Everyone looking at this town right now sees the same thing you do. You can’t skip ahead. You can come back.</p>
+<p class="how">Scroll or pinch to look closer. Drag to look around. If your lamp’s on, somebody might wave.</p>
+<button id="full" hidden>Fill the screen</button>
+<form id="town"><label for="name">Every town grows its own café. This one’s in</label><span><input id="name" maxlength="24" autocomplete="off" spellcheck="false"><button>Go there</button></span></form>
+<form id="back" hidden><label for="then">You found the back door. Look in at another moment:</label><span><input id="then" type="datetime-local" min="2026-12-27T00:00"><button>Look</button><button type="button" id="now">Back to now</button></span></form>
+</div>
+<button class="x" data-close="about" aria-label="Close this card">Close</button>
+</aside>
+<div id="curtain"><p>Open All Night</p></div>
+<p id="sorry" hidden>This painting needs a graphics feature called WebGL 2, and this browser hasn’t got it or has it turned off. The café’s still open, though.</p>
+<script type="text/plain" id="snd">/*sound*/</script>
 <script type="module">/*script*/</script>
 </body>
 </html>

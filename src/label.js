@@ -1,0 +1,15 @@
+// The words on the little card beside the painting.
+import { sun, moon, tide, weather, ground, degrees } from './heavens.js'; import { now } from './plan.js'; import { special, dayOf, dark, H, MIN, DAY } from './almanac.js'; import { props } from './props.js';
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'], MON = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'], NUM = ['Nobody', 'One person', 'Two people', 'Three people', 'Four people', 'Five people', 'Six people', 'Seven people', 'Eight people', 'Nine people', 'Ten people'];
+export const clock = (t) => { const d = new Date(t), h = d.getUTCHours(), m = String(d.getUTCMinutes()).padStart(2, '0'); return `${h % 12 || 12}:${m} ${h < 12 ? 'a.m.' : 'p.m.'}`; };
+export const today = (t, year = false) => { const d = new Date(t); return `${DAYS[d.getUTCDay()]}, ${MON[d.getUTCMonth()]} ${d.getUTCDate()}${year ? `, ${d.getUTCFullYear()}` : ''}`; };
+/** one or two short sentences about right now */
+export function sky(t) {
+  const w = weather(t), s = sun(t).alt, s2 = sun(t + 5 * MIN).alt, m = moon(t), g = ground(t), out = [], night = s < -7; if (dark(t)) out.push('The power’s out, so they’ve lit candles.'); else if (w.snow > .05) out.push('It’s snowing.'); else if (w.fog > .45) out.push('Fog has come in off the harbor.'); else if (w.rain > .45) out.push('It’s raining hard.'); else if (w.rain > .06) out.push('It’s raining a little.');
+  else if (s > -5 && s < 5) out.push(s2 > s ? 'The sun’s coming up.' : 'The sun’s going down.'); else if (g.snow > .3) out.push('There’s snow on the ground.'); else if (w.wind > .62) out.push('It’s blowing hard.'); else if (night) out.push(w.cloud < .35 ? (m.alt > 6 ? (m.lit > .96 ? 'Clear, with a full moon.' : 'Clear, with the moon up.') : 'Clear, with stars.') : g.wet > .3 ? 'The street’s still wet.' : 'A cloudy night.'); else out.push(degrees(t) > 21 ? 'It’s hot.' : w.cloud < .35 ? 'It’s sunny.' : w.cloud < .7 ? 'Sun and cloud.' : 'It’s gray out.');
+  const P = now(t).plan, f = P.ferry.find(([a, b]) => t > a - 12 * MIN && t < b + 12 * MIN), a = tide(t), b = tide(t + 20 * MIN); if (props(t).fire > 0) out.push('There are fireworks over the harbor.'); else if (f) out.push(t < f[0] ? 'The ferry’s coming in.' : t < f[1] ? 'The ferry’s in.' : 'The ferry’s leaving.'); else if (special(dayOf(t)).regatta && !night) out.push('It’s regatta day.'); else out.push(Math.abs(b - a) < .045 ? (a > 0 ? 'High tide.' : 'Low tide.') : b > a ? 'The tide’s coming in.' : 'The tide’s going out.'); return out.join(' ');
+}
+export const heads = (t) => { const n = now(t).tracks.filter((k) => !k.staff && k.segs.some((s) => s.do === 'sit' && t >= s.a && t < s.b)).length; return `${NUM[n] ?? `${n} people`} ${n === 1 ? 'is' : n === 0 ? 'is' : 'are'} sitting down`; };
+/** for anyone who can't see the painting */
+export const describe = (t, town) => `A painting of a café on a harbor street, seen from a window across the road. The sign says Open All Night. It’s ${clock(t)} on ${today(t)} in ${town}. ${sky(t)} ${heads(t)}.`;
+export { DAY, H };
