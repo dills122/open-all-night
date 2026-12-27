@@ -11,7 +11,7 @@ import { body, draw } from './folk.js';
 import { cups, sheet, theCat, shopfront, inside, traffic, gulls, fireworks, harbor } from './things.js';
 import { clamp, ramp, mix, dice, drift } from './kit.js';
 import { theTown } from './town.js';
-export const PAINT = { green: '#0f3a29', yellow: '#d98a1f', blue: '#1f4f78', red: '#a8301f', pink: '#d47a86' };
+export const PAINT = { green: '#0f3a29', yellow: '#d98a1f', blue: '#1f4f78', red: '#962b1d', pink: '#d47a86' };
 export class Stage {
   constructor() { this.place = makePlace(); this.bag = new Bag(this.place.scene); this.steam = []; this.head = { x: 0, y: 0, z: 0, w: 0 }; this.glows = []; this.lamp = false; this.slow = null; }
   /** somebody's moved to another town */
