@@ -1,1 +1,78 @@
-# open-all-night
+<p align="center">
+  <img src="docs/images/cover.jpg" alt="A painting of a green café called Open All Night, on a wet harbor street in the evening. The windows are lit, the sign is neon, and all of it is reflected in the road" width="800">
+</p>
+
+<h1 align="center">Open All Night</h1>
+
+<p align="center">A painting of a café that keeps real time.<br>Nobody wrote what happens next.</p>
+
+It’s the view from a window across the road. If it’s ten past three in the morning, it’s ten past three in there too, and somebody’s having a coffee. The sun, the moon and the tide are where they should be. The ferry comes in twice a day.
+
+There’s nothing to do and nothing to win. The same people come in at their own hours, and over the weeks things happen to them. You can’t skip ahead. You can come back.
+
+| | |
+| --- | --- |
+| ![The café in snow, with a small snowman on the pavement and people walking past in hats](docs/images/snow.jpg) | ![The café on a foggy summer night with a glow around the streetlight and two empty tables outside](docs/images/fog.jpg) |
+| **It has weather.** Snow, fog, a heat wave, and one power cut a year. | **It’s there at 3 a.m.** That’s when it’s best. |
+| ![Looking in through the glass at people drinking tea and knitting under red lamps](docs/images/inside.jpg) | ![A chalkboard that says Gravy the cat has had her breakfast and she’ll say she hasn’t. The cat is sitting next to it](docs/images/cat.jpg) |
+| **Look closer.** Scroll or pinch. The regulars have regular seats. | **Read the board.** It’s where the news is. |
+
+## How the town makes itself up
+
+Nobody planned this year, or any other. A town is a name, and the name decides its luck. From there it goes one day at a time:
+
+- **Habits.** Everybody has a time, a seat, an order, and days when they don’t come.
+- **Patterns.** There are a couple of dozen small stories, each only an outline: two people who keep missing each other by ten minutes, somebody writing a novel at 2 a.m., a leak, a feud, a stray. The town decides which ones start, who they happen to, how long they take, and how they turn out.
+- **Memory.** What happened stays happened. Couples start coming in together. A child gets tall enough to see over the counter, and one day asks for a job. The front stays the color it was painted. A year later, somebody mentions it.
+
+It’s the same for everyone. Two people looking at the same town at the same moment see the same cup go down on the same table, and hear the same song on the radio, which the radio also made up.
+
+The café everybody starts in is in Kittisea. Type another name in the About card and you’ll get another town, with other people in it.
+
+## Run it
+
+You need [Node.js](https://nodejs.org) 20.11 or newer.
+
+```bash
+npm install
+npm run dev
+```
+
+Then open http://localhost:5173. To get the whole thing as one HTML file you can double-click, run `npm run build` and open `dist/index.html`. `npm run check` builds it and runs the tests.
+
+| | |
+| --- | --- |
+| Look closer, look around | Scroll or pinch, drag, double-click, or + − and the arrow keys |
+| Sound | M |
+| Your lamp (somebody might wave) | L |
+| Today’s receipts | R |
+
+There’s a back door for whoever’s looking after the place: add `#at=2027-06-18T15:30Z` or `#town=Gullhaven` to the address.
+
+## How it is made
+
+| | |
+|---|---|
+| `src/town.js` | The town: habits, stories, memory, one day at a time |
+| `src/patterns.js`, `src/words.js`, `src/chalk.js` | The story outlines, and what goes on the board |
+| `src/plan.js` | Turns a day into footsteps: who sits where, who’s carrying the tea, when the bus goes by |
+| `src/almanac.js`, `src/heavens.js` | The calendar, the sun, the moon, the tide and the weather |
+| `src/paint.js` | The brush. It looks at a plain 3D scene and paints it again, up to 190,000 strokes at a time, with small strokes only where something’s worth looking at |
+| `src/place.js`, `src/folk.js`, `src/things.js` | The street, the people, and everything they pick up |
+| `src/radio.js` | A small composer: a set of chords, a two-bar idea, and somewhere to take it |
+| `src/sound.js` | The room behind the glass, and the harbor in front of it |
+
+`tools/still.mjs` takes a picture of any moment. `tools/flicker.mjs` looks for anything that flashes. `tools/listen.mjs` records any moment to a sound file. `tools/towns.mjs` runs a few hundred towns to see whose first year is the liveliest.
+
+## Credits
+
+- The instruments are [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) by Versilian Studios, recorded by real players and given away (CC0).
+- The talk in the café was made with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M), an open speech model by hexgrad (Apache 2.0), then blurred until there weren’t any words left in it.
+- [three.js](https://threejs.org) does the 3D ([MIT](licenses/three-mit.txt)).
+- Cormorant Garamond, Caveat and VT323 are used under the SIL Open Font License. The texts are in [`licenses/`](licenses).
+- “Silent Night,” “The First Noel” and “Auld Lang Syne” belong to everybody.
+- From the same place: [The Other Left](https://github.com/dills122/the-other-left), [Take It From the End](https://github.com/dills122/take-it-from-the-end), [Boxing Day Game Jam](https://github.com/dills122/boxing-day-game-jam), [Lunch Break Jam](https://github.com/dills122/lunch-break-jam) and [May I Be Excused?](https://github.com/dills122/may-i-be-excused).
+
+## License
+
+The code is [MIT](LICENSE). The art, the writing, the music and the characters are not: see the [art license](ART_LICENSE.md). The instruments, the engine and the fonts keep their own licenses, listed above.
