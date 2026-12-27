@@ -3,6 +3,11 @@
   "version": "1.0.0",
   "description": "A painting of a harbor café that keeps real time. Nobody wrote what happens next.",
   "license": "MIT",
+  "homepage": "https://dills122.github.io/open-all-night/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dills122/open-all-night.git"
+  },
   "engines": {
     "node": ">=20.11"
   },
