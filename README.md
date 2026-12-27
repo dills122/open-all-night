@@ -6,6 +6,8 @@
 
 <p align="center">A painting of a café that keeps real time.<br>Nobody wrote what happens next.</p>
 
+<p align="center"><a href="https://dills122.github.io/open-all-night/"><b>Look in from your browser</b></a></p>
+
 It’s the view from a window across the road. If it’s ten past three in the morning, it’s ten past three in there too, and somebody’s having a coffee. The sun, the moon and the tide are where they should be. The ferry comes in twice a day.
 
 There’s nothing to do and nothing to win. The same people come in at their own hours, and over the weeks things happen to them. You can’t skip ahead. You can come back.
@@ -29,9 +31,11 @@ It’s the same for everyone. Two people looking at the same town at the same mo
 
 The café everybody starts in is in Kittisea. Type another name in the About card and you’ll get another town, with other people in it.
 
-## Run it
+## Look in
 
-You need [Node.js](https://nodejs.org) 20.11 or newer.
+**[It’s open now](https://dills122.github.io/open-all-night/)**, nothing to install. It’s about a 3 MB download, and it’s made for computers and phones. Turn the sound on if you can.
+
+To run it yourself, you need [Node.js](https://nodejs.org) 20.11 or newer.
 
 ```bash
 npm install
