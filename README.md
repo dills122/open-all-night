@@ -21,15 +21,15 @@ There’s nothing to do and nothing to win. The same people come in at their own
 
 ## How the town makes itself up
 
-Nobody planned this year, or any other. A town is a name, and the name decides its luck. From there it goes one day at a time:
+The first time you look in, a town gets made for you: a name, and a seed that nobody else has. The seed decides who lives there, what happens to them, and what color the café is. It opens the day you arrive, it keeps the same time you do, and your browser remembers which one is yours. From there it goes one day at a time:
 
 - **Habits.** Everybody has a time, a seat, an order, and days when they don’t come.
 - **Patterns.** There are a couple of dozen small stories, each only an outline: two people who keep missing each other by ten minutes, somebody writing a novel at 2 a.m., a leak, a feud, a stray. The town decides which ones start, who they happen to, how long they take, and how they turn out.
 - **Memory.** What happened stays happened. Couples start coming in together. A child gets tall enough to see over the counter, and one day asks for a job. The front stays the color it was painted. A year later, somebody mentions it.
 
-It’s the same for everyone. Two people looking at the same town at the same moment see the same cup go down on the same table, and hear the same song on the radio, which the radio also made up.
+None of that is saved anywhere. It’s all worked out again from the seed and the clock, and it comes out the same every time. So if you send somebody a link to your town, they get your town: the same people, the same news, and the same song on the radio, which the radio also made up. To get the link, click the light in the corner, then **Towns**. It’s also how to get back if you ever clear your browser.
 
-The café everybody starts in is in Kittisea. Click the light in the corner, then **Towns**, and type another name. You’ll get another café, with other people in it.
+There are shared towns too. Type any name under **Towns**, and everybody else who types it gets the same café, on London time, down to the same cup going down on the same table. The first one was Kittisea.
 
 ## Look in
 
@@ -52,13 +52,14 @@ Then open http://localhost:5173. To get the whole thing as one HTML file you can
 | Today’s receipts | R |
 | What is this? | I |
 
-There’s a back door for whoever’s looking after the place: add `#at=2027-06-18T15:30Z` or `#town=Gullhaven` to the address.
+There’s a back door for whoever’s looking after the place: add `#at=2027-06-18T15:30Z` or `#town=Kittisea` to the address.
 
 ## How it is made
 
 | | |
 |---|---|
 | `src/town.js` | The town: habits, stories, memory, one day at a time |
+| `src/mine.js` | Makes you a town of your own the first time you look in |
 | `src/patterns.js`, `src/words.js`, `src/chalk.js` | The story outlines, and what goes on the board |
 | `src/plan.js` | Turns a day into footsteps: who sits where, who’s carrying the tea, when the bus goes by |
 | `src/almanac.js`, `src/heavens.js` | The calendar, the sun, the moon, the tide and the weather |

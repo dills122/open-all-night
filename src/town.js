@@ -1,13 +1,13 @@
 // The town. It starts with a few strangers a year or so before you first look in, and then it just carries on, a day at a time.
 // Nothing here knows what's going to happen: patterns.js says what can, the dice say what does, and today depends on yesterday.
 import { dice, setLuck } from './kit.js';
-import { OPENING, DAY, H, dateOf, weekday, school, season, special, yearOf, forget } from './almanac.js';
+import { FIRST, openOn, DAY, H, dateOf, weekday, school, season, special, yearOf, forget } from './almanac.js';
 import { weather } from './heavens.js';
 import { PATTERNS } from './patterns.js';
 import { NAMES, fill } from './names.js';
 import { chalk, gist } from './chalk.js';
 import { EVERY_YEAR, POOL, SOUPS, CATSOUP } from './words.js';
-export const HISTORY = 430, BORN = OPENING - HISTORY;
+const HISTORY = 430, FRONTS = ['green', 'yellow', 'blue', 'red', 'pink'];
 const PAIRS = [['w1a', 'w1b'], ['w2a', 'w2b'], ['w3a', 'w3b'], ['b1', 'b2']];
 /** the kinds of regular there are, and how each of them does things */
 const KINDS = {
@@ -29,9 +29,11 @@ const say2 = (d) => (/s$/.test(d) ? d : d + 's');
 const list = (a) => a.length < 2 ? a[0] : a.slice(0, -1).join(', ') + ' & ' + a.at(-1);
 
 export class Town {
-  constructor(name) {
-    this.name = name; setLuck(name); forget(); this.n = BORN - 1; this.people = {}; this.habits = []; this.past = {}; this.threads = []; this.done = {}; this.ties = {}; this.days = new Map(); this.log = []; this.ids = 0; this.said = new Map(); this.later = []; this.used = new Map(); this.staff = { day: null, eve: null }; this.lastJoin = 0; this.cover = null; this.anniv = [];
+  /** a name is enough. With a seed as well it's somebody's own, and it opened on the day the seed says */
+  constructor(name, seed = '') {
+    this.name = name; this.seed = seed; this.opened = FIRST + (seed ? parseInt(seed, 36) : 0); const BORN = this.born = this.opened - HISTORY; openOn(this.opened); setLuck(seed ? `${name}#${seed}` : name); forget(); this.n = BORN - 1; this.people = {}; this.habits = []; this.past = {}; this.threads = []; this.done = {}; this.ties = {}; this.days = new Map(); this.log = []; this.ids = 0; this.said = new Map(); this.later = []; this.used = new Map(); this.staff = { day: null, eve: null }; this.lastJoin = 0; this.cover = null; this.anniv = [];
     this.flag = { cat: 0, catName: null, kittens: 0, leak: 0, jar: -1, scaffold: 0, neon: -1, color: 'green', old: 'green', painted: 4, ladder: 0, scone: 0, pages: 0, kind: null, reserved: 0, cards: 3, frames: 0, clumsy: 0, yearly: dateOf(BORN + 40 + Math.floor(dice('yearly') * 280)).slice(5) };
+    if (seed) this.flag.color = this.flag.old = FRONTS[Math.floor(dice('front') * FRONTS.length)];
     let i = 0; const r = () => dice('dawn', i++); this.people.nell = { id: 'nell', name: 'Nell', g: 's', kind: 'nell', age: 57, born: BORN }; this.people.yearly = { id: 'yearly', name: 'Somebody', g: r() < .5 ? 'h' : 's', kind: 'yearly', age: 60, born: BORN };
     this.staff.day = this.hire('day', r); this.staff.eve = this.hire('eve', r); for (const k of ['couple', 'elder', 'worker', 'pest', 'traveler', 'lunch', 'maker', 'club', 'worker', 'couple']) this.join(k, r, BORN - Math.floor(r() * 200));
   }
@@ -49,7 +51,7 @@ export class Town {
       say: (a, t) => { let best = [], low = Infinity; for (const x of a) { const s = T.said.get(x) ?? -1e6 + 0; if (s < low - 4) { low = s; best = [x]; } else if (Math.abs(s - low) <= 4) best.push(x); } const x = of(best); T.said.set(x, n); return t ? fill(x, t, T.people) : x; },
       fresh: (a) => { const x = c.say(a.map((q) => q[0])); return a.find((q) => q[0] === x); },
       skip: (h) => { today.skip.add(h.id); }, note: (h, a, t, p = 1) => { if (r() < p && !(today.notes[h.id]?.pri >= 2)) today.notes[h.id] = { pri: 2, text: c.say(a, t) }; }, tell: (h, text, t) => { if (!(today.notes[h.id]?.pri >= 3)) today.notes[h.id] = { pri: 3, text: fill(text, t, T.people) }; }, ghost: (h, note) => today.ghosts.push({ at: h.at, label: list(h.who.map((x) => T.people[x].name)), note }),
-      visit: ({ t, ...v }) => { today.extra.push({ pri: 7, act: 'drink', ...v, note: v.note ? fill(v.note, t ?? { A: v.who[0], B: v.who[1] }, T.people) : '' }); }, board: (text, pri, t, wait = 0) => T.later.push({ n: n + wait, text: fill(text, t ?? {}, T.people), pri, die: n + wait + (pri >= 9 ? 4 : 1) }),
+      visit: ({ t, ...v }) => { today.extra.push({ pri: 7, act: 'drink', ...v, note: v.note ? fill(v.note, t ?? { A: v.who[0], B: v.who[1] }, T.people) : '' }); }, board: (text, pri, t, wait = 0) => T.later.push({ n: n + wait, text: fill(text, t ?? {}, T.people), pri, news: pri, die: n + wait + (pri >= 9 ? 4 : 1) }),
       part: (id, how) => { for (const h of T.habits) if (h.who.length > 1 && h.tag !== 'club' && h.who.includes(id)) { h.who = h.who.filter((x) => x !== id); Object.assign(h, { tag: 'elder', items: T.order(h), act: 'paper', chat: KINDS.elder.make(r, of).chat, days: null, pram: 0 }); } T.people[id].left = n; T.people[id].how = how; if (how === 'gone') T.anniv.push({ n: n + 365, text: 'There’s two cups out on the window table today.' }); }, tag: (id, k) => { T.people[id][k] = 1; }, tie: (a, b, k) => { T.ties[[a, b].sort().join()] = k; }, tied: (a, b) => T.ties[[a, b].sort().join()],
       free: (kind) => T.habits.find((h) => h.tag === kind && T.people[h.who[0]].kind === kind && !T.busy(h.who[0])), free_person: (id) => { T.people[id].kind = 'worker'; }, join: (kind) => (T.habits.length < 18 ? T.join(kind, r) : null), end: (id) => { const h = T.habits.find((x) => x.id === id); if (h) { T.past[id] = h; T.habits = T.habits.filter((x) => x !== h); } }, start_habit: (o) => { const h = { id: 'h' + ++T.ids, born: n, p: 1, pri: 6, ...o }; T.habits.push(h); return h; },
       party: (A, B, at, len, items, note) => { const g = [A, ...(B ? [B] : [])]; for (const h of T.habits) if (!['pest'].includes(h.tag)) for (const x of h.who) if (!g.includes(x) && g.length < 8) g.push(x); today.extra.push({ who: g, at, len, seats: ['w2a', 'w2b', 'w3a', 'w3b', 'w1a', 'w1b', 's1', 's2'].slice(0, g.length), items, note, act: 'talk', pri: 12, exact: 1, party: 1, label: list((B ? [A, B] : [A]).map((x) => T.people[x].name)) }); },
@@ -69,7 +71,7 @@ export class Town {
     for (const t of [...this.threads]) { const c = this.hands(n, t.name + t.since, today), st = PATTERNS[t.name].stages; t.k++; const cur = st[t.s]; if (cur.until ? cur.until({ c, t: t.v, k: t.k }) : t.k >= t.len) { this.step(t, c, cur.next ? cur.next({ c, t: t.v }) : t.s + 1); } if (!t.over) st[t.s].day?.({ c, t: t.v, k: t.k }); else { this.threads = this.threads.filter((x) => x !== t); this.done[t.name] = n; } }
     // new ones
     const c = this.hands(n, 'fate', today), big = this.threads.filter((t) => PATTERNS[t.name].big && !PATTERNS[t.name].loose).length, small = this.threads.filter((t) => !PATTERNS[t.name].big).length, quiet = md >= '12-23' && md <= '12-26';
-    const can = (b) => Object.entries(PATTERNS).filter(([k, P]) => !!P.big === b && P.w && !(P.later && n < OPENING + 2) && !this.threads.some((t) => t.name === k) && n - (this.done[k] ?? -1e6) >= P.rest && !(P.sad && this.threads.some((t) => PATTERNS[t.name].sad))), start = (b) => { const L = can(b); for (let i = 0; i < 4 && L.length; i++) { let x = c.r() * L.reduce((a, [, P]) => a + P.w, 0), j = 0; while (j < L.length - 1 && (x -= L[j][1].w) > 0) j++; if (this.begin(L[j][0], this.hands(n, L[j][0] + n, today))) return; L.splice(j, 1); } };
+    const can = (b) => Object.entries(PATTERNS).filter(([k, P]) => !!P.big === b && P.w && !(P.later && n < this.opened + 2) && !this.threads.some((t) => t.name === k) && n - (this.done[k] ?? -1e6) >= P.rest && !(P.sad && this.threads.some((t) => PATTERNS[t.name].sad))), start = (b) => { const L = can(b); for (let i = 0; i < 4 && L.length; i++) { let x = c.r() * L.reduce((a, [, P]) => a + P.w, 0), j = 0; while (j < L.length - 1 && (x -= L[j][1].w) > 0) j++; if (this.begin(L[j][0], this.hands(n, L[j][0] + n, today))) return; L.splice(j, 1); } };
     if (!quiet) { if (big < 5 && c.r() < .13) start(true); if (small < 2 && c.r() < .16) start(false); if (n - this.lastJoin > 8 && c.r() < .22 && !this.threads.some((t) => t.name === 'newcomer')) this.begin('newcomer', this.hands(n, 'newcomer' + n, today)); if (md === this.flag.yearly) this.begin('yearly', this.hands(n, 'yearly' + n, today)); }
     // who's coming in
     const N = (id) => this.people[id].name, visits = [...today.extra], ill = [cover, this.cover].filter((x) => x && n - x.n < 2).map((x) => x.who);
@@ -80,7 +82,7 @@ export class Town {
     // the board
     for (const a of this.anniv) if (a.n === n && !(a.who ?? []).some((w) => w && this.people[w]?.left)) this.later.push({ n, text: a.text, pri: 9, die: n }); this.anniv = this.anniv.filter((a) => a.n > n); const s = special(n); if (s.snow) this.later.push({ n, text: 'Snow tonight, they say. We’ll be here.', pri: 9.5, die: n }); if (special(n - 1).snow) this.later.push({ n, text: c.say(['It’s snowing. Come in and drip.', 'Whoever built the snowman gave him my good ladle.', 'The whole street’s gone quiet. Listen.']), pri: 9.5, die: n }); if (special(n - 1).cut) this.later.push({ n, text: c.say(['The lights went out. We didn’t.', 'We did it all by candle last night. I’m thinking of doing it again.']), pri: 11, die: n }); if (s.regatta) this.later.push({ n, text: 'Regatta! If you can see this, you’re in the queue.', pri: 11, die: n }); if (n === special0(n)) this.later.push({ n, text: c.say(['Too hot for soup. There’s soup.', 'Tables outside. Shade’s first come, first served.']), pri: 8, die: n });
     const fixed = EVERY_YEAR[md]; if (fixed) this.later.push({ n, text: fixed, pri: 10.5, die: n }); this.later = this.later.filter((b) => b.die >= n); const now = this.later.filter((b) => b.n <= n).sort((a, b) => b.pri - a.pri || a.n - b.n)[0]; let line = now?.text; if (now) this.later = this.later.filter((b) => b !== now); line ??= this.everyday(n, c);
-    const soups = SOUPS[season(n)], soup = soups[Math.floor(dice('soup', n) * soups.length)].toLowerCase(), out = { n, visits: ok, ghosts: today.ghosts, board: { soup: `Soup: ${soup}`, line }, by: { day: this.staff.day, eve: this.staff.eve, cover: this.cover?.n === n ? this.cover.who : null, prev: cover && cover.n === n - 1 ? cover.who : null }, flag: { ...this.flag }, regulars: this.habits.length, crowd: this.habits.filter((h) => h.tag !== 'club').flatMap((h) => h.who) };
+    const soups = SOUPS[season(n)], soup = soups[Math.floor(dice('soup', n) * soups.length)].toLowerCase(), out = { n, visits: ok, ghosts: today.ghosts, board: { soup: `Soup: ${soup}`, line, news: now?.news ?? 0 }, by: { day: this.staff.day, eve: this.staff.eve, cover: this.cover?.n === n ? this.cover.who : null, prev: cover && cover.n === n - 1 ? cover.who : null }, flag: { ...this.flag }, regulars: this.habits.length, crowd: this.habits.filter((h) => h.tag !== 'club').flatMap((h) => h.who) };
     today.after.forEach((f) => f()); this.days.set(n, out); return out;
   }
   /** nothing much happened, so what does Nell say about it? */
@@ -91,9 +93,9 @@ export class Town {
     const [line, ...more] = x.replace(/\|m?\d+$/, '').split(' >> '); let k = n; for (const m of more) { k += 1 + Math.floor(c.r() * 3); this.later.push({ n: k, text: fill(m, t, this.people), pri: 6.5, die: k + 6 }); } return fill(line, t, this.people);
   }
   /** any day at all, from a year or so before you first looked in to as far ahead as you like */
-  day(n) { n = Math.max(n, BORN); while (this.n < n) this.live(this.n + 1); return this.days.get(n); }
+  day(n) { n = Math.max(n, this.born); while (this.n < n) this.live(this.n + 1); return this.days.get(n); }
 }
 const special0 = (n) => (special(n).heat && !special(n - 1).heat ? n : -1);
 export const HOME = 'Kittisea';
-let town = null; export const theTown = (name) => { if (!town || (name && town.name !== name)) town = new Town(name ?? HOME); return town; };
+let town = null; export const theTown = (name, seed = '') => { if (!town || (name && (town.name !== name || town.seed !== seed))) town = new Town(name ?? HOME, seed); return town; };
 export { yearOf };
