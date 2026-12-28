@@ -1,8 +1,8 @@
 // Walks through real days, checking that people behave like people.
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { plan, segAt, along } from '../src/plan.js'; import { theTown } from '../src/town.js'; import { OPENING, DAY, H, MIN, dateOf } from '../src/almanac.js';
-export const days = (part, of, total = 400) => test(`days ${part + 1} of ${of}: everybody behaves`, () => {
-  theTown('Kittisea'); const bad = [], say = (n, x) => bad.push(dateOf(n) + ' ' + x); let visits = 0;
+import { plan, forgetPlans, segAt, along } from '../src/plan.js'; import { theTown } from '../src/town.js'; import { OPENING, DAY, H, MIN, dateOf } from '../src/almanac.js';
+export const days = (part, of, total = 400, name = 'Kittisea', seed = '') => test(`${name} ${seed} days ${part + 1} of ${of}: everybody behaves`, () => {
+  forgetPlans(); theTown(name, seed); const bad = [], say = (n, x) => bad.push(dateOf(n) + ' ' + x); let visits = 0;
   for (let n = OPENING + part; n < OPENING + total; n += of) {
     const p = plan(n), t0 = n * DAY; visits += p.visits.length; if (p.missed) say(n, 'no seat for ' + p.missed);
     const seats = {}, who = {}; for (const k of p.tracks) { (who[k.id] ??= []).push(k); for (let i = 1; i < k.segs.length; i++) if (Math.abs(k.segs[i].a - k.segs[i - 1].b) > 1) say(n, `${k.id} jumps in time at ${i}`); for (const s of k.segs) { if (!(s.b >= s.a)) say(n, `${k.id} goes backwards`); if (s.do === 'walk' && s.path.some((q) => q.some((v) => !Number.isFinite(v)))) say(n, `${k.id} walks nowhere`); if (s.do === 'sit') (seats[s.seat] ??= []).push([s.a, s.b, k.id]); } }

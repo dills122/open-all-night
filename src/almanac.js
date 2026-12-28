@@ -2,7 +2,8 @@
 import { dice, ramp } from './kit.js';
 export const DAY = 864e5, H = 36e5, MIN = 6e4, START = 5 * H;
 export const dayOf = (t) => Math.floor((t - START) / DAY), dateOf = (n) => new Date(n * DAY).toISOString().slice(0, 10), num = (d) => Date.parse(d) / DAY, weekday = (n) => (((n + 4) % 7) + 7) % 7;
-export const OPENING = num('2026-12-27');
+/** the day somebody first looked in. The shared towns all opened on the first one. A town of your own opens when you turn up */
+export const FIRST = num('2026-12-27'); export let OPENING = FIRST; export const openOn = (n) => { OPENING = n; };
 const years = new Map(); export const forget = () => years.clear();
 const sat = (n) => n + ((6 - weekday(n)) + 7) % 7;
 /** what one winter-to-winter year has in store */
@@ -16,7 +17,7 @@ export function year(y) {
   { const n = at('heat', 178, 215); Y.heat = [n, n + 6 + Math.floor(5 * r('hl'))]; B(T(n, 6), T(Y.heat[1], 22), { cloud: .1, wet: 0, fog: 0, cold: 26 }); } B(T(a + 171, 18), T(a + 173, 6), { cloud: .2, wet: 0, fog: 0 }); Y.regatta = sat(a + 233); B(T(Y.regatta, 5), T(Y.regatta + 1, 2), { cloud: .25, wet: 0, fog: 0, wind: .6 });
   // thick fog, four or five nights
   for (let i = 0; i < 5; i++) { const n = at('f' + i, 40 + i * 58, 40 + i * 58 + 44); if ([...Y.snow, Y.cut.n, Y.regatta].some((s) => Math.abs(s - n) < 5) || (n > Y.heat[0] - 3 && n < Y.heat[1] + 3)) continue; Y.fog.push(n); B(T(n, 20.5 + 2 * r('fh', i)), T(n + 1, 5 + 2 * r('fe', i)), { fog: 1, cloud: .7, wet: 0, wind: 0 }); }
-  B(T(num(`${y}-12-31`), 20), T(num(`${y}-12-31`), 27), { cloud: .12, wet: 0, fog: 0 }); if (y === 2026) B(T(OPENING, 17), T(OPENING + 1, 4.5), { wet: .42, cloud: .8, fog: 0, cold: 5 });
+  B(T(num(`${y}-12-31`), 20), T(num(`${y}-12-31`), 27), { cloud: .12, wet: 0, fog: 0 }); if (y === 2026) B(T(FIRST, 17), T(FIRST + 1, 4.5), { wet: .42, cloud: .8, fog: 0, cold: 5 });
   years.set(y, Y); return Y;
 }
 export const yearOf = (n) => +dateOf(n).slice(0, 4);

@@ -28,15 +28,16 @@
 <p id="when"></p>
 <p id="sky"></p>
 <div class="words">
-<p>This is a living painting of a café that never closes. It runs on real time, set to London. The sun goes down, the tide turns, and the regulars come and go.</p>
-<p>Nobody wrote their stories. The town makes them up a day at a time, out of habits and luck. Everyone looking in right now sees exactly what you see.</p>
+<p>This is a living painting of a café that never closes. <span id="time"></span> The sun goes down, the tide turns, and the regulars come and go.</p>
+<p>Nobody wrote their stories. The town makes them up a day at a time, out of habits and luck. <span id="whose"></span></p>
 </div>
 <p id="who"></p>
+<p id="since" hidden></p>
 <ul>
 <li>Scroll or pinch to look closer.</li>
 <li>Read the chalkboard. That’s where the news is.</li>
 <li>Turn your lamp on. Somebody might wave.</li>
-<li>Come back tomorrow. Things happen.</li>
+<li id="later">Come back tomorrow. Things happen.</li>
 </ul>
 <nav>
 <button id="bLamp" aria-pressed="false">Lamp</button>
@@ -44,7 +45,7 @@
 <button id="bTown" aria-expanded="false" aria-controls="town">Towns</button>
 <button id="full" hidden>Full screen</button>
 </nav>
-<form id="town" hidden><label for="name">Every town grows its own café, with its own people. Type any name:</label><span><input id="name" maxlength="24" autocomplete="off" spellcheck="false"><button>Go there</button></span></form>
+<form id="town" hidden><label for="name">Every town grows its own café, with its own people. Type any name:</label><span><input id="name" maxlength="24" autocomplete="off" spellcheck="false"><button>Go there</button></span><span><button type="button" id="bLink">Copy a link to this town</button><button type="button" id="bMine"></button></span><p id="seed"></p></form>
 <form id="back" hidden><label for="then">You found the back door. Look in at another moment:</label><span><input id="then" type="datetime-local" min="2026-12-27T00:00"><button>Look</button><button type="button" id="now">Back to now</button></span></form>
 </section>
 <aside id="roll" aria-label="The till roll" hidden>
