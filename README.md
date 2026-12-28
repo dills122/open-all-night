@@ -82,7 +82,7 @@ When a young regular joins the evening staff, their earlier walks keep their chi
 
 `tools/still.mjs` takes a picture of any moment. `tools/flicker.mjs` looks for anything that flashes, and `tools/start.mjs` does the same for the first few seconds after the page opens. `tools/listen.mjs` records any moment to a sound file. `tools/towns.mjs` runs a few hundred towns to see whose first year is the liveliest.
 
-After `npm run build`, run `node tools/paint-check.mjs` with Playwright and its Chromium browser installed. For a shared install, set `PLAYWRIGHT_PATH` to the absolute path of the Playwright package. The check follows the same points in the painting during pans and zooms, then counts brightness jumps that reverse on the next frame. The camera tests freeze the clock so moving people and weather cannot skew the result. Pass an older `index.html` as the first argument to compare a previous build.
+After `npm run build`, run `node tools/paint-check.mjs` with Playwright and its Chromium browser installed. For a shared install, set `PLAYWRIGHT_PATH` to the absolute path of the Playwright package. The check follows the same points in the painting during pans and zooms, then counts brightness jumps that reverse on the next frame. The camera tests freeze the clock so moving people and weather cannot skew the result. Separate tests move only the sunlight or vary cloud cover over a frozen breakfast scene. Pass an older `index.html` as the first argument to compare a previous build.
 
 ## Credits
 

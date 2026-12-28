@@ -63,7 +63,20 @@ uniform vec3 uSunDir,uSunCol,uUp,uDn,uSpillPos,uEye,uFrontA,uFrontB;uniform floa
 uniform sampler2D uMap;varying vec2 vUv;
 #endif
 ${NOISE}${SKY}
-float pcf(sampler2D m,vec3 q,float px,float bias){if(q.x<0.||q.x>1.||q.y<0.||q.y>1.||q.z>1.)return 1.;float s=0.;for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++)s+=step(q.z-bias,texture2D(m,q.xy+vec2(i,j)*px).r);return s/9.;}
+// Keep the same nine depth samples, but move their weights continuously
+// as the sun slides between texels. The centre tap stays at half per axis.
+float pcf(sampler2D m,vec3 q,float px,float bias){
+  if(q.x<0.||q.x>1.||q.y<0.||q.y>1.||q.z>1.)return 1.;
+  vec2 f=fract(q.xy/px);
+  vec3 wx=vec3(1.-f.x,1.,f.x),wy=vec3(1.-f.y,1.,f.y);
+  float s=0.;
+  for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){
+    vec2 offset=vec2(i,j);
+    float z=texture2D(m,q.xy+offset*px).r;
+    s+=wx[i+1]*wy[j+1]*smoothstep(q.z-1.25*bias,q.z-.75*bias,z);
+  }
+  return s*.25;
+}
 float win(vec2 q,vec4 r){return smoothstep(r.x-.12,r.x+.12,q.x)*smoothstep(r.z+.12,r.z-.12,q.x)*smoothstep(r.y-.1,r.y+.1,q.y)*smoothstep(r.w+.1,r.w-.1,q.y);}
 vec3 warm(){return mix(vec3(1.,.74,.42),vec3(1.,.52,.2),uCandle);}
 vec3 room(vec3 p,vec3 n){vec3 l=warm()*(.30+.12*n.y+.08*n.z)*uRoom;for(int i=0;i<${PENDANTS};i++){vec4 q=uPend[i];vec3 d=q.xyz-p;float r=dot(d,d);l+=warm()*q.w*max(dot(n,d)/sqrt(r+.01)*.75+.25,0.)/(.55+r*.62);}
