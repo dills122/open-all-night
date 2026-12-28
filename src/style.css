@@ -43,7 +43,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--red);outline-of
 #mix{padding-right:6px}
 #mix label{display:flex;align-items:center;justify-content:flex-end;gap:13px;height:34px;font-size:17px}
 #mix input{appearance:none;flex:none;width:128px;height:100%;padding:0;border:0;background:none;cursor:pointer;touch-action:none}
-#mix input::-webkit-slider-runnable-track{height:3px;border-radius:2px;background:linear-gradient(90deg,#fff6e4 var(--v,70%),#fff6e466 var(--v,70%));box-shadow:0 0 3px #000b,0 1px 4px #0009}
+#mix input::-webkit-slider-runnable-track{height:3px;border-radius:2px;background:linear-gradient(90deg,#fff6e4 var(--v),#fff6e466 var(--v));box-shadow:0 0 3px #000b,0 1px 4px #0009}
 #mix input::-webkit-slider-thumb{appearance:none;width:15px;height:15px;margin-top:-6px;border-radius:50%;background:#efe7d6;box-shadow:0 0 0 1.5px #0007,0 1px 5px #000a}
 #mix input::-moz-range-track{height:3px;border-radius:2px;background:#fff6e466;box-shadow:0 0 3px #000b}
 #mix input::-moz-range-progress{height:3px;border-radius:2px;background:#fff6e4}
