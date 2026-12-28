@@ -4,7 +4,7 @@ import { weather, sun, tide } from './heavens.js';
 import { now } from './plan.js';
 import { dark, dayOf, H, special } from './almanac.js';
 import { playing } from './radio.js';
-import { footfalls, laneAt, seatedInside } from './street.js';
+import { footfalls, laneAt, seatedInside, streetPan } from './street.js';
 const DESK = { pn: [.95, -.05, .009, .55], gl: [.3, .2, .002, .6], vcP: [.85, -.1, .002, .14], cb: [.95, 0, .006, .25], clS: [.26, .2, .024, .28], fl: [.5, .1, .04, .14], vln: [.45, -.2, .1, .4], vla: [.45, .15, .12, .4], vc: [.5, .2, .1, .4] };
 const unpack = (bin) => { const n = new DataView(bin).getUint32(0, true); return [JSON.parse(new TextDecoder().decode(new Uint8Array(bin, 4, n))), 4 + n]; };
 export async function makeSound(ctx, bin) {
@@ -13,13 +13,34 @@ export async function makeSound(ctx, bin) {
   const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4; comp.attack.value = .01; comp.release.value = .3; const out = g(0, ctx.destination), trim = g(.57), soft = ctx.createWaveShaper(); soft.curve = Float32Array.from({ length: 4097 }, (_, i) => { const x = i / 1024 - 2, a = Math.abs(x); return Math.sign(x) * (a < .7 ? a : .7 + .27 * Math.tanh((a - .7) / .27)); }); /* however loud it gets, it never crackles */ chain(comp, trim, soft, out); const S = { ctx, on: false, out };
   const ir = (sec, dec, tone, pre = 0) => { const n = Math.floor(ctx.sampleRate * sec), b = ctx.createBuffer(2, n, ctx.sampleRate); let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1; for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); let l = 0; for (let i = 0; i < n; i++) { const t = i / ctx.sampleRate - pre; l += (rnd() - l) * tone; d[i] = t < 0 ? 0 : l * Math.exp(-t * dec) * Math.min(1, t / .004); } } return b; };
   // ---- the room, and the glass in front of it ----
-  const glass = f('lowpass', 800, .5), glass2 = f('lowpass', 1600, .4), roomOut = g(.8, comp), inside = g(1); chain(inside, glass, glass2, roomOut); const walls = ctx.createConvolver(); walls.buffer = ir(.7, 9, .45); walls.connect(g(.29, inside));
+  const windowPan = pan(0, comp);
+  const glass = f('lowpass', 800, .5), glass2 = f('lowpass', 1600, .4), roomOut = g(.8, windowPan), inside = g(1);
+  chain(inside, glass, glass2, roomOut);
+  const walls = ctx.createConvolver(); walls.buffer = ir(.7, 9, .45); walls.connect(g(.29, inside));
   // music comes through the glass one way and everything else another, so each can have its own slider
   const music = g(1), room = g(1, inside), small = g(1, walls), street = g(1, comp); music.connect(g(.75, inside)); music.connect(walls);
   // ---- outside ----
   const out2 = g(1, street), bay = ctx.createConvolver(); bay.buffer = ir(3.4, 1.7, .22, .03); bay.connect(g(.4, out2)); const snowy = f('lowpass', 9000, .4); snowy.connect(out2);
-  const noise = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate); { const d = noise.getChannelData(0); let s = 11; for (let i = 0; i < d.length; i++) d[i] = ((s = (s * 16807) % 2147483647) / 2147483647) * 2 - 1; const k = 4000; for (let i = 0; i < k; i++) d[i] = d[i] * (i / k) + d[d.length - k + i] * (1 - i / k); }
-  const hiss = (rate = 1, at = 0) => { const s = ctx.createBufferSource(); s.buffer = noise; s.loop = true; s.playbackRate.value = rate; s.start(0, at); return s; };
+  // Crossfade into a continuation of the noise, with constant power.
+  // Replaying the last few milliseconds made a rhythmic dip in the rain.
+  const loopEnd = ctx.sampleRate * 4, blend = Math.round(ctx.sampleRate * .08);
+  const noise = ctx.createBuffer(1, loopEnd + blend, ctx.sampleRate);
+  {
+    const d = noise.getChannelData(0);
+    let s = 11;
+    for (let i = 0; i < d.length; i++) d[i] = ((s = (s * 16807) % 2147483647) / 2147483647) * 2 - 1;
+    for (let i = 0; i < blend; i++) {
+      const a = i / blend * Math.PI / 2;
+      d[i] = d[loopEnd + i] * Math.cos(a) + d[i] * Math.sin(a);
+    }
+  }
+  const hiss = (rate = 1, at = 0) => {
+    const s = ctx.createBufferSource();
+    s.buffer = noise; s.loop = true; s.loopEnd = loopEnd / ctx.sampleRate;
+    s.playbackRate.value = rate;
+    s.start(0, at);
+    return s;
+  };
   // Cancel both sounding notes and ones scheduled just ahead when the
   // listener changes town, rewinds or comes back from a suspended tab.
   const live = new Set();
@@ -38,8 +59,8 @@ export async function makeSound(ctx, bin) {
   let tune = null, base = 0, ni = 0;
   // These are the two existing nine-person recordings. No exposed solo
   // voices, even close to the glass. Overlap long, soft-edged sections.
-  const crowd = g(0);
-  chain(crowd, f('highpass', 125, .5), f('lowpass', 370, .5), room);
+  const crowd = g(0), voices = f('lowpass', 370, .5);
+  chain(crowd, f('highpass', 125, .5), voices, room);
   // Disperse syllables in the room reflections before they reach the glass.
   const diffuse = ctx.createConvolver();
   diffuse.buffer = ir(1.1, 5.4, .42);
@@ -66,15 +87,27 @@ export async function makeSound(ctx, bin) {
   const waves = [-.7, -.35, -.55].map((p, i) => layer('lowpass', 400, .3, .5 + i * .13, p));
   const wind = [layer('bandpass', 320, .7, .7, -.4), layer('bandpass', 520, .7, .8, .45)];
   const rain = [layer('bandpass', 2300, .35, 1, -.3), layer('bandpass', 3200, .3, .9, .35)];
-  const roof = layer('lowpass', 700, .4, .8, 0), far = layer('lowpass', 220, .55, .4, .2);
+  const roof = layer('lowpass', 700, .4, .8, 0), far = layer('lowpass', 220, .55, .4, .08);
+  // Two short, dark reflections off the shopfronts. Only sounds on the
+  // pavement and road reach them. The harbour and the radio stay clear.
+  const pavement = g(.98, snowy);
+  const stone = f('lowpass', 1550, .5);
+  chain(pavement, f('highpass', 165, .5), stone);
+  for (const [seconds, side, gain] of [[.024, -.65, .14], [.046, .6, .095]]) {
+    const delay = ctx.createDelay(.1);
+    delay.delayTime.value = seconds;
+    delay.channelCountMode = 'explicit';
+    delay.channelCount = 1;
+    chain(stone, delay, g(gain), pan(side, snowy));
+  }
   const lanes = [-1, 1].map(dir => ({
-    dir, tyres: layer('bandpass', 680, .65, .85 + dir * .05, dir * .65),
-    motor: layer('lowpass', 170, .85, .4 + dir * .06, dir * .65)
+    dir, tyres: layer('bandpass', 680, .65, .85 + dir * .05, dir * .65, pavement),
+    motor: layer('lowpass', 170, .85, .4 + dir * .06, dir * .65, pavement)
   }));
-  const latch = pan(.36, snowy);
+  const latch = pan(.36, pavement);
   const cups = g(1, room);
   const go = (p, x, k = .4) => p.setTargetAtTime(x, ctx.currentTime, k);
-  let last = null, slowAt = null, w, night, heads, opened, nextStep, nextCup, nextBoom;
+  let last = null, slowAt = null, w, night, heads, opened, scheduledUntil, nextCup, nextBoom;
   S.reset = () => {
     last = slowAt = null;
     tune = null;
@@ -109,12 +142,17 @@ export async function makeSound(ctx, bin) {
       go(q.a, .025 * w.wind * k, 2);
       go(q.b, (i ? 420 : 230) * (1 + .3 * k * w.wind), 2);
     });
-    for (const q of rain) go(q.a, .018 * w.rain, 1.5);
-    go(roof.a, .018 * w.rain, 1.5);
+    // A gust reaches one side of the road a little before the other.
+    rain.forEach((q, i) => {
+      const gust = drift((sec - i * 1.4) / 5, 'shower');
+      go(q.a, (.016 + .002 * gust) * w.rain, 1.2);
+      go(q.b, (i ? 3200 : 2300) * (1 + .12 * gust), 1.5);
+    });
+    go(roof.a, (.018 + .003 * drift(sec / 4, 'roof')) * w.rain, 1.5);
     go(snowy.frequency, w.snow > .05 ? 1650 : 7000, 2);
   }
 
-  function passing(cars, t) {
+  function passing(cars, t, frame) {
     for (const { dir, tyres, motor } of lanes) {
       const { level, pan, body } = laneAt(cars, t, dir);
       const wet = w.rain, nearLane = dir > 0 ? 1 : .78;
@@ -122,23 +160,39 @@ export async function makeSound(ctx, bin) {
       go(tyres.b, 570 + 780 * wet + level * 165, .25);
       go(motor.a, body * nearLane * .066, .2);
       go(motor.b, 155 + 45 * level - 34 * dir * pan, .22);
-      for (const q of [tyres, motor]) go(q.p, pan, .12);
+      const position = streetPan(pan, frame, dir > 0 ? .28 : .36);
+      for (const q of [tyres, motor]) go(q.p, position, .12);
     }
   }
 
-  function steps(tracks, t, c) {
-    // Schedule ahead so footsteps stay in time on slower displays.
-    const until = t + 180;
-    const events = footfalls(tracks, Math.max(nextStep, t - 45), until);
-    nextStep = until;
+  function steps(tracks, from, until, t, c, frame) {
+    const events = footfalls(tracks, from, until);
     for (const step of events) {
       const at = Math.max(c, c + (step.time - t) / 1000);
-      const to = pan(step.pan, snowy);
+      const to = pan(streetPan(step.pan, frame), pavement);
       const gain = step.level * (.52 + .44 * step.touch) * (1 - .6 * w.snow) / Math.sqrt(events.length);
       // The muted heel lands first, followed by the sole brushing the flags.
       burst(at, to, 'lowpass', 195 + 160 * step.shoe, .85, .007, .085, .13 * gain);
-      burst(at + .024, to, 'bandpass', 720 + 690 * step.shoe, .8, .008, .07, .027 * gain, 450);
-      burst(at + .06, to, 'bandpass', 1650 + w.rain * 600, .5, .02, .12, .009 * gain, 830);
+      const sole = at + .018 + .014 * (1 - step.touch);
+      burst(sole, to, 'bandpass', 720 + 690 * step.shoe, .8, .008, .07, .027 * gain, 450);
+      burst(sole + .036, to, 'bandpass', 1650 + w.rain * 600, .5, .02, .12, .009 * gain, 830);
+    }
+  }
+
+  // Rain landing on the sill and flags. Pick a jittered instant per
+  // town-clock interval, so the texture is independent of frame rate.
+  function drops(from, until, t, c, frame) {
+    if (w.rain < .05) return;
+    for (let i = Math.floor(from / 260); i <= Math.floor(until / 260); i++) {
+      const time = (i + dice('drop', i)) * 260;
+      if (time <= from || time > until || dice('fall', i) > .18 + .7 * w.rain) continue;
+      const side = dice('sill', i) < .5 ? -.32 : .4;
+      const spot = side + .2 * (dice('spot', i) - .5);
+      const to = pan(streetPan(spot, frame), pavement);
+      const size = dice('dropSize', i);
+      const tone = 850 + 1750 * (1 - size);
+      burst(c + (time - t) / 1000, to, 'bandpass', tone, 1.2, .003,
+        .04 + .055 * size, (.01 + .013 * size) * Math.sqrt(w.rain), tone * .65);
     }
   }
 
@@ -156,11 +210,11 @@ export async function makeSound(ctx, bin) {
   }
 
   /** t is town time in milliseconds. All scheduling uses the audio clock. */
-  S.update = (t, { near = 0, door = 0, flash = 0, aside = 0 } = {}) => {
+  S.update = (t, { frame, near = 0, door = 0, flash = 0, aside = 0 } = {}) => {
     const c = ctx.currentTime;
     if (last !== null && (t < last || t - last > 1500)) S.reset();
     if (last === null) {
-      last = nextStep = t;
+      last = scheduledUntil = t;
       opened = door > .12;
     }
     const { plan: P, tracks } = now(t), off = dark(t);
@@ -169,6 +223,12 @@ export async function makeSound(ctx, bin) {
       surroundings(t, tracks, off);
     }
     const through = clamp(near * .72 + door * .19);
+    // Point sounds follow the camera more than the wide café windows.
+    go(latch.pan, streetPan(.36, frame), .16);
+    go(windowPan.pan, .28 * (streetPan(.07, frame) - .07), .55);
+    // Distant traffic drifts along the quay and barely moves with the view.
+    go(far.p, .08 + .09 * drift(t / 17000, 'quay') + .11 * streetPan(0, frame), 1.2);
+    go(voices.frequency, 370 + 110 * door + 45 * near, .28);
     go(glass.frequency, 1500 + 2300 * through, .42);
     go(glass2.frequency, 2800 + 2000 * through, .45);
     go(roomOut.gain, (.76 + .26 * through) * (1 - .35 * aside), .55);
@@ -187,8 +247,13 @@ export async function makeSound(ctx, bin) {
       note(i, p, base + s, d, tune.kind === 'song' ? v : v * .62);
     }
     if (heads >= 2 && nextVoices < c + .5) murmur(Math.max(c + .05, nextVoices), t);
-    passing(P.cars, t);
-    steps(tracks, t, c);
+    passing(P.cars, t, frame);
+    // Share a short look-ahead window. Allow a slightly late footfall,
+    // but never replay missed rain or pile up sounds after a long frame.
+    const until = t + 180;
+    drops(Math.max(scheduledUntil, t), until, t, c, frame);
+    steps(tracks, Math.max(scheduledUntil, t - 45), until, t, c, frame);
+    scheduledUntil = until;
     doorSound(c, door);
 
     const due = (x) => x > last && x <= t;

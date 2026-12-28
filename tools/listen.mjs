@@ -9,6 +9,9 @@ const sec = check ? 16 : Number(duration);
 if (check) shots.push(
   'breakfast=2027-03-24T08:11:44Z{"scene":true}',
   'street=2027-03-24T08:11:44Z{"scene":true,"mix":[0,0.7]}',
+  'leftView=2027-03-24T08:11:44Z{"scene":true,"mix":[0,0.7],"frame":{"cx":0.5,"w":0.8}}',
+  'rightView=2027-03-24T08:11:44Z{"scene":true,"mix":[0,0.7],"frame":{"cx":1.5,"w":0.8}}',
+  'rain=2027-03-06T09:00:00Z{"scene":true,"mix":[0,0.7]}',
   'music=2027-03-24T08:11:44Z{"scene":true,"mix":[0.7,0]}',
   'muted=2027-03-24T08:11:44Z{"scene":true,"mix":[0,0]}',
   'traffic=2027-03-24T08:24:34Z{"scene":true,"mix":[1,1]}',
@@ -62,7 +65,7 @@ async function render({ bin, t, o, sec, check }) {
   }
   const [buffer] = await Promise.all([ctx.startRendering(), ...ticks]);
   const samples = new Int16Array(buffer.length * 2);
-  let peak = 0, sum = 0;
+  let peak = 0, sum = 0, left = 0;
   for (let channel = 0; channel < 2; channel++) {
     const values = buffer.getChannelData(channel);
     for (let i = 0; i < values.length; i++) {
@@ -70,11 +73,12 @@ async function render({ bin, t, o, sec, check }) {
       if (!Number.isFinite(v)) throw Error('Invalid sample');
       peak = Math.max(peak, Math.abs(v));
       sum += v * v;
+      if (!channel) left += v * v;
       samples[i * 2 + channel] = Math.max(-1, Math.min(1, v)) * 32767;
     }
   }
   const rms = Math.sqrt(sum / samples.length);
-  if (check) return { peak, rms };
+  if (check) return { peak, rms, balance: sum ? (sum - 2 * left) / sum : 0 };
   const bytes = new Uint8Array(samples.buffer);
   let raw = '';
   for (let i = 0; i < bytes.length; i += 32768) raw += String.fromCharCode(...bytes.subarray(i, i + 32768));
@@ -88,6 +92,7 @@ try {
   await page.setContent('<p>');
   await page.addScriptTag({ content: script.outputFiles[0].text });
   const bin = fs.readFileSync('assets/sound.bin').toString('base64');
+  const balance = {};
   for (const shot of shots) {
     const [, name, time, options] = shot.match(/^([^=]+)=([^{]+)({.*})?$/);
     const t = Date.parse(time), o = options ? JSON.parse(options) : {};
@@ -96,6 +101,7 @@ try {
     const db = 20 * Math.log10(r.rms + 1e-9);
     console.log(name.padEnd(10), 'peak', r.peak.toFixed(3), 'rms', db.toFixed(1), 'dB');
     if (check) {
+      balance[name] = r.balance;
       // Leave headroom even on the near view at full volume. Check the
       // effects separately so a louder radio cannot hide a missing street.
       const ceiling = { street: -36, breakfast: -30, music: -30, late: -30, holiday: -32 }[name] ?? -20;
@@ -110,6 +116,9 @@ try {
     h.writeUInt16LE(16, 34); h.write('data', 36); h.writeUInt32LE(d.length, 40);
     fs.writeFileSync(out + '/' + name + '.wav', Buffer.concat([h, d]));
   }
+  // An identical walk should sound further right when looking to its left.
+  if (check && !(balance.leftView > balance.street + .02 && balance.street > balance.rightView + .02))
+    throw Error('Street sounds did not follow the camera ' + JSON.stringify(balance));
 } finally {
   await browser.close();
 }

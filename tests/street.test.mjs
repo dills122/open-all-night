@@ -1,10 +1,32 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { footfalls, laneAt, seatedInside } from '../src/street.js';
+import { footfalls, laneAt, seatedInside, streetPan } from '../src/street.js';
 import { now } from '../src/plan.js';
 import { theTown } from '../src/town.js';
 
 theTown('Kittisea');
+test('the stereo image follows the crop without throwing a sound into one ear', () => {
+  const full = { cx: 1, w: 2 };
+  for (const p of [-.77, -.2, 0, .36, .77]) {
+    assert.equal(streetPan(p), p);
+    assert.equal(streetPan(p, full), p);
+  }
+  // The latch is right of centre in the whole painting, left of a viewer
+  // looking past the door. A centred zoom widens nearby sounds a little.
+  assert.ok(streetPan(.36, { cx: 1.72, w: .4 }) < 0);
+  assert.ok(streetPan(.2, { cx: 1, w: .75 }) > .2);
+  for (const w of [.1, .34, .7, 1, 1.6, 2]) {
+    let prev = 1;
+    for (let i = 0; i <= 100; i++) {
+      const cx = w / 2 + (2 - w) * i / 100;
+      const p = streetPan(.36, { cx, w });
+      assert.ok(Math.abs(p) <= .8 && p <= prev);
+      if (i) assert.ok(prev - p < .03);
+      prev = p;
+    }
+  }
+});
+
 const t = Date.parse('2027-03-24T08:11:44Z');
 const walk = (x, z) => ({
   id: 'visitor',
