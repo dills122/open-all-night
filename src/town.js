@@ -1,7 +1,8 @@
 // The town. It starts with a few strangers a year or so before you first look in, and then it just carries on, a day at a time.
 // Nothing here knows what's going to happen: patterns.js says what can, the dice say what does, and today depends on yesterday.
+import { createHistory } from 'living-timeline';
 import { dice, setLuck } from './kit.js';
-import { FIRST, openOn, DAY, H, dateOf, weekday, school, season, special, yearOf, forget } from './almanac.js';
+import { FIRST, OPENING, openOn, DAY, H, dateOf, weekday, school, season, special, yearOf, forget } from './almanac.js';
 import { weather } from './heavens.js';
 import { PATTERNS } from './patterns.js';
 import { NAMES, fill } from './names.js';
@@ -28,10 +29,21 @@ const WANT = ['couple', 'elder', 'worker', 'traveler', 'pest', 'maker', 'club', 
 const say2 = (d) => (/s$/.test(d) ? d : d + 's');
 const list = (a) => a.length < 2 ? a[0] : a.slice(0, -1).join(', ') + ' & ' + a.at(-1);
 
-export class Town {
+// The old weather and dice helpers have one active town. Restore its context
+// when another town has been simulated, including the candidates in found().
+let current;
+function activate(town) {
+  if (current === town.identity && OPENING === town.opened) return;
+  current = town.identity;
+  openOn(town.opened);
+  setLuck(town.identity);
+  forget();
+}
+
+class Story {
   /** a name is enough. With a seed as well it's somebody's own, and it opened on the day the seed says */
   constructor(name, seed = '') {
-    this.name = name; this.seed = seed; this.opened = FIRST + (seed ? parseInt(seed, 36) : 0); const BORN = this.born = this.opened - HISTORY; openOn(this.opened); setLuck(seed ? `${name}#${seed}` : name); forget(); this.n = BORN - 1; this.people = {}; this.habits = []; this.past = {}; this.threads = []; this.done = {}; this.ties = {}; this.days = new Map(); this.log = []; this.ids = 0; this.said = new Map(); this.later = []; this.used = new Map(); this.staff = { day: null, eve: null }; this.lastJoin = 0; this.cover = null; this.anniv = [];
+    this.name = name; this.seed = seed; this.opened = FIRST + (seed ? parseInt(seed, 36) : 0); const BORN = this.born = this.opened - HISTORY; this.identity = seed ? `${name}#${seed}` : name; activate(this); this.n = BORN - 1; this.people = {}; this.habits = []; this.past = {}; this.threads = []; this.done = {}; this.ties = {}; this.log = []; this.ids = 0; this.said = new Map(); this.later = []; this.used = new Map(); this.staff = { day: null, eve: null }; this.lastJoin = 0; this.cover = null; this.anniv = [];
     this.flag = { cat: 0, catName: null, kittens: 0, leak: 0, jar: -1, scaffold: 0, neon: -1, color: 'green', old: 'green', painted: 4, ladder: 0, scone: 0, pages: 0, kind: null, reserved: 0, cards: 3, frames: 0, clumsy: 0, yearly: dateOf(BORN + 40 + Math.floor(dice('yearly') * 280)).slice(5) };
     if (seed) this.flag.color = this.flag.old = FRONTS[Math.floor(dice('front') * FRONTS.length)];
     let i = 0; const r = () => dice('dawn', i++); this.people.nell = { id: 'nell', name: 'Nell', g: 's', kind: 'nell', age: 57, born: BORN }; this.people.yearly = { id: 'yearly', name: 'Somebody', g: r() < .5 ? 'h' : 's', kind: 'yearly', age: 60, born: BORN };
@@ -83,7 +95,7 @@ export class Town {
     for (const a of this.anniv) if (a.n === n && !(a.who ?? []).some((w) => w && this.people[w]?.left)) this.later.push({ n, text: a.text, pri: 9, die: n }); this.anniv = this.anniv.filter((a) => a.n > n); const s = special(n); if (s.snow) this.later.push({ n, text: 'Snow tonight, they say. We’ll be here.', pri: 9.5, die: n }); if (special(n - 1).snow) this.later.push({ n, text: c.say(['It’s snowing. Come in and drip.', 'Whoever built the snowman gave him my good ladle.', 'The whole street’s gone quiet. Listen.']), pri: 9.5, die: n }); if (special(n - 1).cut) this.later.push({ n, text: c.say(['The lights went out. We didn’t.', 'We did it all by candle last night. I’m thinking of doing it again.']), pri: 11, die: n }); if (s.regatta) this.later.push({ n, text: 'Regatta! If you can see this, you’re in the queue.', pri: 11, die: n }); if (n === special0(n)) this.later.push({ n, text: c.say(['Too hot for soup. There’s soup.', 'Tables outside. Shade’s first come, first served.']), pri: 8, die: n });
     const fixed = EVERY_YEAR[md]; if (fixed) this.later.push({ n, text: fixed, pri: 10.5, die: n }); this.later = this.later.filter((b) => b.die >= n); const now = this.later.filter((b) => b.n <= n).sort((a, b) => b.pri - a.pri || a.n - b.n)[0]; let line = now?.text; if (now) this.later = this.later.filter((b) => b !== now); line ??= this.everyday(n, c);
     const soups = SOUPS[season(n)], soup = soups[Math.floor(dice('soup', n) * soups.length)].toLowerCase(), out = { n, visits: ok, ghosts: today.ghosts, board: { soup: `Soup: ${soup}`, line, news: now?.news ?? 0 }, by: { day: this.staff.day, eve: this.staff.eve, cover: this.cover?.n === n ? this.cover.who : null, prev: cover && cover.n === n - 1 ? cover.who : null }, flag: { ...this.flag }, regulars: this.habits.length, crowd: this.habits.filter((h) => h.tag !== 'club').flatMap((h) => h.who) };
-    today.after.forEach((f) => f()); this.days.set(n, out); return out;
+    today.after.forEach((f) => f()); return out;
   }
   /** nothing much happened, so what does Nell say about it? */
   everyday(n, c) {
@@ -92,10 +104,51 @@ export class Town {
     let x = c.r() < .5 || !(S.length + A.length) ? chalk(n, c, t, fresh) : null; if (x) this.used.set(gist(x), n); else { const L = S.length && (c.r() < .5 || !A.length) ? S : A; if (!L.length) return 'Still open.'; x = c.of(L); this.used.set(x, n); }
     const [line, ...more] = x.replace(/\|m?\d+$/, '').split(' >> '); let k = n; for (const m of more) { k += 1 + Math.floor(c.r() * 3); this.later.push({ n: k, text: fill(m, t, this.people), pri: 6.5, die: k + 6 }); } return fill(line, t, this.people);
   }
-  /** any day at all, from a year or so before you first looked in to as far ahead as you like */
-  day(n) { n = Math.max(n, this.born); while (this.n < n) this.live(this.n + 1); return this.days.get(n); }
+}
+
+// The calendar keeps recent receipts and the story that produced them together.
+// Replaying an old day uses an independent Story, leaving today's people intact.
+export class Town {
+  #history;
+  constructor(name, seed = '') {
+    const opened = FIRST + (seed ? parseInt(seed, 36) : 0);
+    this.#history = createHistory({
+      key: 'open-all-night/town', revision: '1', seed: JSON.stringify([name, seed]),
+      start: opened - HISTORY, keep: 32,
+      initial: () => new Story(name, seed),
+      step: (story, n) => story.live(n),
+      hydrate(state, day, records) {
+        const valid = state.name === name && state.seed === seed && state.opened === opened &&
+          state.n === day && state.people?.nell && Array.isArray(state.log) &&
+          Array.isArray(state.habits) && Array.isArray(state.threads) &&
+          state.used instanceof Map && state.said instanceof Map &&
+          records.every((r, i) => r.n === day - records.length + 1 + i && r.board && Array.isArray(r.visits));
+        if (!valid) throw new Error('Invalid town checkpoint');
+        return Object.setPrototypeOf(state, Story.prototype);
+      }
+    });
+  }
+  get name() { return this.#history.state.name; }
+  get seed() { return this.#history.state.seed; }
+  get identity() { return this.#history.state.identity; }
+  get opened() { return this.#history.state.opened; }
+  get born() { return this.#history.state.born; }
+  get n() { return this.#history.state.n; }
+  get log() { return this.#history.state.log; }
+  get people() { return this.#history.state.people; }
+  get flag() { return this.#history.state.flag; }
+  get ties() { return this.#history.state.ties; }
+  get recentDays() { return this.#history.size; }
+  day(n) {
+    activate(this);
+    return this.#history.at(Math.max(n, this.born));
+  }
+  save() { return this.#history.save(); }
+  restore(point) { return this.#history.restore(point); }
+  load(through) { return this.#history.load(through); }
+  flush() { return this.#history.flush(); }
 }
 const special0 = (n) => (special(n).heat && !special(n - 1).heat ? n : -1);
 export const HOME = 'Kittisea';
-let town = null; export const theTown = (name, seed = '') => { if (!town || (name && (town.name !== name || town.seed !== seed))) town = new Town(name ?? HOME, seed); return town; };
+let town = null; export const theTown = (name, seed = '') => { if (!town || (name && (town.name !== name || town.seed !== seed))) town = new Town(name ?? HOME, seed); activate(town); return town; };
 export { yearOf };

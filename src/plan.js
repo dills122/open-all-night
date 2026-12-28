@@ -1,4 +1,5 @@
 // Turns a day into footsteps: where everybody is at every moment, who's carrying what, and what the till says.
+import { createWorld } from 'living-timeline';
 import { weather } from './heavens.js';
 import { dice, pick, clamp, ramp } from './kit.js';
 import { SEATS } from './seats.js';
@@ -27,8 +28,10 @@ const many = (k, x) => (k < 2 || /^(toast|eggs|porridge|extra)/.test(x) || /s$/.
 /** two people's orders on one receipt */
 const both = (a, b) => { const sum = new Map(); for (const x of `${a}, ${b}`.split(', ')) { const [, k, name] = x.match(/^(\d+) (.*)$/) ?? [0, 1, x]; sum.set(name, (sum.get(name) ?? 0) + +k); } return [...sum].map(([x, k]) => `${k} ${many(k, x)}`).join(', '); };
 const cache = new Map();
-export const forgetPlans = () => cache.clear();
+let owner, windowPlan;
+export const forgetPlans = () => { cache.clear(); windowPlan = null; };
 export function plan(n) {
+  if (owner !== theTown()) { forgetPlans(); owner = theTown(); }
   if (cache.has(n)) return cache.get(n); if (cache.size > 6) cache.delete(cache.keys().next().value);
   const day0 = n * DAY, d = dateOf(n), w = weekday(n), town = theTown(), today = town.day(n), sp = special(n), md = d.slice(5), T = (h) => day0 + h * H, visits = [], busy = {}, P = { n, date: d, tracks: [], cups: [], roll: [], cars: [], ferry: [], cat: [] };
   const free = (s, a, b) => !(busy[s] ?? []).some(([x, y]) => a < y && b > x), hold = (s, a, b) => (busy[s] ??= []).push([a, b]), PAIRS = [['w1a', 'w1b'], ['w2a', 'w2b'], ['w3a', 'w3b'], ['b1', 'b2'], ['s1', 's2'], ['s3', 's4']], ONES = ['s1', 's4', 'w3b', 'w1b', 's2', 's3', 'b2', 'w2a', 'w3a', 'w2b', 'w1a', 'b1'];
@@ -81,8 +84,47 @@ export function plan(n) {
   if (props(T(12)).cat) { const K = props(T(12)).kittens > 0, first = props(T(12)).catNew; let t = T(5), last = null, i = 0; while (t < T(29)) { const h = (t - day0) / H, r = dice('cat', n, i++), W = weather(t); let k = first && h < 22.4 ? 'away' : K ? (r < .7 ? 'box' : r < .85 ? 'sill' : 'step') : h > 28.4 || h < 6 ? 'step' : r < .42 ? 'sill' : r < .6 ? 'till' : r < .74 ? 's2' : r < .86 ? 'mat' : W.rain > .1 ? 'sill' : 'step'; if (k === 's2' && !free('s2', t, t + 40 * MIN)) k = 'sill'; if (first && h >= 22.4) k = 'mat'; const len = (18 + 60 * dice('cl', n, i)) * MIN; if (k !== last) P.cat.push({ a: t, k }); last = k; t += len; } }
   P.roll.sort((a, b) => a.t - b.t); P.tracks.sort((a, b) => a.a - b.a); P.visits = visits; P.board = today.board; P.by = today.by; P.flag = today.flag; cache.set(n, P); return P;
 }
-/** everything happening at a moment, including anyone still walking home from yesterday */
-export function now(t) { const n = dayOf(t), out = []; for (const k of [n - 1, n, n + 1]) { const p = plan(k); for (const x of p.tracks) if (x.a <= t && x.b > t) out.push(x); } return { plan: plan(n), tracks: out, cups: [n - 1, n].flatMap((k) => plan(k).cups.filter((c) => c.a <= t && c.b > t)) }; }
+// Limit playback to one business day. The three source plans contain walk-ins
+// before their shift and people going home after the 05:00 boundary.
+function makeWindow(n) {
+  const epoch = n * DAY + START;
+  const plans = [plan(n - 1), plan(n), plan(n + 1)];
+  const rows = {
+    tracks: plans.flatMap(p => p.tracks),
+    cups: plans.slice(0, 2).flatMap(p => p.cups)
+  };
+  const world = createWorld({
+    seed: owner.identity, epoch,
+    rules: { tracks: {}, cups: {} },
+    plan({ after }) {
+      for (const [type, items] of Object.entries(rows)) {
+        items.forEach(({ a, b }, i) => {
+          // Round outwards. The renderer sometimes requests a fractional ms.
+          const from = Math.max(epoch, Math.floor(a));
+          const to = Math.min(epoch + DAY, Math.ceil(b));
+          if (to > from) after(type, from - epoch, i, to - from);
+        });
+      }
+    }
+  });
+  return { world, rows, plan: plans[1], n };
+}
+
+export function now(t) {
+  const n = dayOf(t);
+  if (owner !== theTown() || windowPlan?.n !== n || cache.get(n) !== windowPlan.plan) {
+    windowPlan = makeWindow(n);
+  }
+  const { world, rows, plan } = windowPlan;
+  const out = { plan, tracks: [], cups: [] };
+  // Use the original objects and drawing order, including links to receipts.
+  const { active } = world.at(Math.floor(t));
+  for (const { type, data } of active.sort((a, b) => a.data - b.data)) {
+    const row = rows[type][data];
+    if (row.a <= t && t < row.b) out[type].push(row);
+  }
+  return out;
+}
 export function segAt(track, t) { const s = track.segs; let lo = 0, hi = s.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (s[m].a <= t) lo = m; else hi = m - 1; } return lo; }
 /** where along a walk: x, z, which way, how far gone */
 export function along(s, t) { let d = clamp((t - s.a) / 1e3 * s.v, 0, 1e9); const gone = d; for (let i = 1; i < s.path.length; i++) { const [x0, z0] = s.path[i - 1], [x1, z1] = s.path[i], l = Math.hypot(x1 - x0, z1 - z0); if (d <= l || i === s.path.length - 1) { const k = l ? Math.min(1, d / l) : 1; return { x: x0 + (x1 - x0) * k, z: z0 + (z1 - z0) * k, face: Math.atan2(x1 - x0, z1 - z0) * 180 / Math.PI, gone, i, k }; } d -= l; } }

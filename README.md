@@ -27,7 +27,9 @@ The first time you look in, a town gets made for you: a name, and a seed that no
 - **Patterns.** There are a couple of dozen small stories, each only an outline: two people who keep missing each other by ten minutes, somebody writing a novel at 2 a.m., a leak, a feud, a stray. The town decides which ones start, who they happen to, how long they take, and how they turn out.
 - **Memory.** What happened stays happened. Couples start coming in together. A child gets tall enough to see over the counter, and one day asks for a job. The front stays the color it was painted. A year later, somebody mentions it.
 
-None of that is saved anywhere. It’s all worked out again from the seed and the clock, and it comes out the same every time. So if you send somebody a link to your town, they get your town: the same people, the same news, and the same song on the radio, which the radio also made up. To get the link, click the light in the corner, then **Towns**. It’s also how to get back if you ever clear your browser.
+When it can, your browser saves the story so far and 32 days of the café’s books. That way the town can pick up where it left off. If you look up an older receipt, or the browser couldn’t save anything, the café works it out again from the seed and the clock.
+
+Click the light in the corner, then **Towns**, to get a link to your town. Send it to somebody and they’ll find the same people, the same news and the same song on the radio, which the radio also made up. Keep the link somewhere safe and you can get back even if you clear your browser.
 
 There are shared towns too. Type any name under **Towns**, and everybody else who types it gets the same café, on London time, down to the same cup going down on the same table. The first one was Kittisea.
 
@@ -56,6 +58,8 @@ There’s a back door for whoever’s looking after the place: add `#at=2027-06-
 
 ## How it is made
 
+[Living Timeline v0.3.0-alpha.3](https://github.com/dills122/living-timeline/releases/tag/v0.3.0-alpha.3) runs in the browser. `createHistory` advances the town one day at a time and saves a checkpoint in IndexedDB. `createWorld` works out which people and cups are in view at a given moment. If the story rules or saved data change incompatibly, bump `revision` in `src/town.js` so old saves are rebuilt from the seed.
+
 | | |
 |---|---|
 | `src/town.js` | The town: habits, stories, memory, one day at a time |
@@ -75,6 +79,7 @@ There’s a back door for whoever’s looking after the place: add `#at=2027-06-
 - The instruments are [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) by Versilian Studios, recorded by real players and given away (CC0).
 - The talk in the café was made with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M), an open speech model by hexgrad (Apache 2.0), then blurred until there weren’t any words left in it.
 - [three.js](https://threejs.org) does the 3D ([MIT](licenses/three-mit.txt)).
+- [Living Timeline](https://github.com/dills122/living-timeline) keeps time for the café ([MIT](licenses/living-timeline-mit.txt)).
 - Cormorant Garamond, Caveat and VT323 are used under the SIL Open Font License. The texts are in [`licenses/`](licenses).
 - “Silent Night,” “The First Noel” and “Auld Lang Syne” belong to everybody.
 - From the same place: [The Other Left](https://github.com/dills122/the-other-left), [Take It From the End](https://github.com/dills122/take-it-from-the-end), [Boxing Day Game Jam](https://github.com/dills122/boxing-day-game-jam), [Lunch Break Jam](https://github.com/dills122/lunch-break-jam) and [May I Be Excused?](https://github.com/dills122/may-i-be-excused).
