@@ -7,7 +7,10 @@ const local = () => Date.now() - new Date().getTimezoneOffset() * MIN; let own =
 const mine = () => { if (!own) { own = found(dayOf(local())); keep('town', `${own.seed} ${own.name}`); keep('days', ''); } return own; }, asked = ask('town') || (still && HOME);
 let { name: town, seed } = asked ? { name: asked.slice(0, 24), seed: SEED.test(ask('seed') ?? '') ? ask('seed') : '' } : mine(), shift = 0; const isMine = () => !!own && town === own.name && seed === own.seed;
 // a town with a seed keeps your time. The ones anybody can find by name all keep London's, so that everybody sees the same thing at once
-const base = () => (seed ? local() : Date.now()), time = () => base() + shift; { const a = ask('at'); if (a) { const t = Date.parse(/Z$|[+-]\d\d:\d\d$/.test(a) ? a : a + 'Z'); if (Number.isFinite(t)) shift = t - base(); } } theTown(town, seed);
+const base = () => (seed ? local() : Date.now()), time = () => base() + shift; { const a = ask('at'); if (a) { const t = Date.parse(/Z$|[+-]\d\d:\d\d$/.test(a) ? a : a + 'Z'); if (Number.isFinite(t)) shift = t - base(); } }
+const initialTown = theTown(town, seed);
+// The renderer plans tomorrow as well. Ignore later saves when the clock moves back.
+if (!still && !shift) await initialTown.load(dayOf(time()) + 1);
 let stage, view; try { await Promise.all(['700 40px Caveat', '400 20px VT323', '700 40px "Cormorant Garamond"', '500 20px "Cormorant Garamond"'].map((f) => document.fonts.load(f))); stage = new Stage(); view = new View(stage.place, $('cv'), { msaa: +(q.get('msaa') ?? 4) }); view.stage = stage; } catch (e) { $('sorry').hidden = false; throw e; }
 const at = (t, o = {}) => { stage.at(t, o); view.t = (t / 1000) % 86400; };
 if (still) { window.CAFE = { stage, view, U, at }; $('curtain').hidden = true; } else open();
@@ -21,7 +24,16 @@ function open() {
   // ---- the clock on the card ----
   let [before = 0, lately = 0] = (keep('days') || '0 0').split(' ').map(Number); // the day you were last here, and the latest one
   const dress = (n) => { const me = isMine(), day = theTown().opened; if (me && !shift && n > lately) { before = lately; lately = n; keep('days', `${before} ${lately}`); } $('time').textContent = seed ? 'It keeps the same time you do.' : 'It runs on real time, set to London.'; $('whose').textContent = me ? `${town} was made for you ${n > day ? `on ${today(day * DAY + DAY / 2).replace(/^\w+, /, '')}, the first time you looked in` : 'today'}. Nobody else has it.` : seed ? `${town} belongs to whoever sent you here.` : `Anybody else looking in on ${town} right now sees exactly what you see.`; const x = me && !shift ? since(before, n) : ''; $('since').textContent = x; $('since').hidden = !x; $('later').hidden = !!x; $('bMine').hidden = me; $('bMine').textContent = own ? `Back to ${own.name}` : 'Make a town of your own'; $('seed').hidden = !seed; $('seed').textContent = `${town}’s seed is ${seed}`; $('then').min = new Date(day * DAY).toISOString().slice(0, 16); };
-  let shown = ''; const words = (t) => { const k = Math.floor(t / MIN) + town + seed; if (k === shown) return; shown = k; $('when').textContent = `${town}, ${today(t)}, ${clock(t)}`; $('sky').textContent = sky(t); $('who').textContent = who(t); dress(dayOf(t)); $('cv').setAttribute('aria-label', describe(t, town)); if (!$('roll').hidden && page === dayOf(t)) slips(t); };
+  let savedTown, savedDay;
+  function saveDay(n) {
+    if (shift) return;
+    const current = theTown();
+    if (current === savedTown && n === savedDay) return;
+    savedTown = current;
+    savedDay = n;
+    void current.flush();
+  }
+  let shown = ''; const words = (t) => { const k = Math.floor(t / MIN) + town + seed; if (k === shown) return; shown = k; $('when').textContent = `${town}, ${today(t)}, ${clock(t)}`; $('sky').textContent = sky(t); $('who').textContent = who(t); dress(dayOf(t)); saveDay(dayOf(t)); $('cv').setAttribute('aria-label', describe(t, town)); if (!$('roll').hidden && page === dayOf(t)) slips(t); };
   // ---- the receipts ----
   let page = dayOf(time()); const el = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; };
   const slips = (t) => { const P = plan(page), T = dayOf(t), done = P.roll.filter((r) => r.t <= t).sort((a, b) => b.t - a.t), B = page === T && t < P.boardAt ? theTown().day(page - 1).board : P.board; $('rollDay').textContent = page === T ? 'Today' : page === T - 1 ? 'Yesterday' : today(page * DAY + DAY / 2); $('chalk').textContent = `${B.soup}\n${B.line}`; $('prev').disabled = page <= Math.min(OPENING, T); $('next').disabled = page >= T;
