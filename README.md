@@ -58,7 +58,7 @@ There’s a back door for whoever’s looking after the place: add `#at=2027-06-
 
 ## How it is made
 
-[Living Timeline v0.3.0-alpha.3](https://github.com/dills122/living-timeline/releases/tag/v0.3.0-alpha.3) runs in the browser. `createHistory` advances the town one day at a time and saves a checkpoint in IndexedDB. `createWorld` works out which people and cups are in view at a given moment. If the story rules or saved data change incompatibly, bump `revision` in `src/town.js` so old saves are rebuilt from the seed.
+[Ordinary Hours v0.3.0-alpha.4](https://www.npmjs.com/package/ordinary-hours/v/0.3.0-alpha.4), formerly Living Timeline, runs in the browser. `createHistory` advances the town one day at a time and saves a checkpoint in IndexedDB. `createWorld` works out which people and cups are in view at a given moment. If the story rules or saved data change incompatibly, bump `revision` in `src/town.js` so old saves are rebuilt from the seed.
 
 The café day starts at 5 a.m. Seating follows the date on the receipt, including when you rewind or rebuild a town from a shared link. Keep both dates fixed in `src/seating.js` so earlier mornings stay the same.
 
@@ -87,7 +87,7 @@ When a young regular joins the evening staff, their earlier walks keep their chi
 - The instruments are [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) by Versilian Studios, recorded by real players and given away (CC0).
 - The talk in the café was made with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M), an open speech model by hexgrad (Apache 2.0), then blurred until there weren’t any words left in it.
 - [three.js](https://threejs.org) does the 3D ([MIT](licenses/three-mit.txt)).
-- [Living Timeline](https://github.com/dills122/living-timeline) keeps time for the café ([MIT](licenses/living-timeline-mit.txt)).
+- [Ordinary Hours](https://github.com/dills122/living-timeline) keeps time for the café ([MIT](licenses/ordinary-hours-mit.txt)).
 - Cormorant Garamond, Caveat and VT323 are used under the SIL Open Font License. The texts are in [`licenses/`](licenses).
 - “Silent Night,” “The First Noel” and “Auld Lang Syne” belong to everybody.
 - From the same place: [The Other Left](https://github.com/dills122/the-other-left), [Take It From the End](https://github.com/dills122/take-it-from-the-end), [Boxing Day Game Jam](https://github.com/dills122/boxing-day-game-jam), [Lunch Break Jam](https://github.com/dills122/lunch-break-jam) and [May I Be Excused?](https://github.com/dills122/may-i-be-excused).

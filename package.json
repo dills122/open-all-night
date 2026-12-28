@@ -27,6 +27,6 @@
     "three": "^0.185.1"
   },
   "dependencies": {
-    "living-timeline": "https://github.com/dills122/living-timeline/releases/download/v0.3.0-alpha.3/living-timeline-0.3.0-alpha.3.tgz"
+    "ordinary-hours": "0.3.0-alpha.4"
   }
 }

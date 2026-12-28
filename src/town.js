@@ -1,6 +1,6 @@
 // The town. It starts with a few strangers a year or so before you first look in, and then it just carries on, a day at a time.
 // Nothing here knows what's going to happen: patterns.js says what can, the dice say what does, and today depends on yesterday.
-import { createHistory } from 'living-timeline';
+import { createHistory } from 'ordinary-hours';
 import { dice, setLuck } from './kit.js';
 import { FIRST, OPENING, openOn, DAY, H, dateOf, weekday, school, season, special, yearOf, forget } from './almanac.js';
 import { weather } from './heavens.js';

@@ -1,5 +1,5 @@
 // Turns a day into footsteps: where everybody is at every moment, who's carrying what, and what the till says.
-import { createWorld } from 'living-timeline';
+import { createWorld } from 'ordinary-hours';
 import { weather } from './heavens.js';
 import { dice, pick, clamp, ramp } from './kit.js';
 import { SEATS } from './seats.js';
