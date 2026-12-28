@@ -1,0 +1,82 @@
+// Run after npm run build. Pass a previous index.html to check a baseline.
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
+
+const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright');
+const url = pathToFileURL(process.argv[2] || 'dist/index.html');
+url.search = 'still=1';
+const browser = await chromium.launch({ args: process.platform === 'darwin'
+  ? ['--enable-gpu', '--use-angle=metal'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+
+// Reproject the two neighbouring frames onto the middle one. Counting changes
+// at a fixed screen pixel would also count a perfectly steady moving edge.
+function measure({ time, zoom, dx = 0, dz = 0, tick = 0, frames, w = 960, h = 480 }) {
+  const { view, at } = window.CAFE, gl = view.gl.getContext();
+  view.size(w, h, 1, .75);
+  const rgba = new Uint8Array(w * h * 4);
+  function draw(i) {
+    view.look(1.09 + dx * i, .433, zoom + dz * i);
+    at(Date.parse(time) + tick * i);
+    view.draw();
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
+    if (gl.getError() !== gl.NO_ERROR) throw Error('WebGL read failed');
+    const light = new Float32Array(w * h);
+    for (let j = 0; j < light.length; j++) {
+      light[j] = .25 * rgba[j*4] + .6 * rgba[j*4+1] + .15 * rgba[j*4+2];
+    }
+    return { light, rect: view.rect };
+  }
+  function sample({ light, rect }, x, y) {
+    const u = (x - rect.x) / rect.w * w - .5, v = (y - rect.y) / rect.h * h - .5;
+    if (u < 0 || v < 0 || u >= w - 1 || v >= h - 1) return NaN;
+    const col = Math.floor(u), row = Math.floor(v), i = row*w + col;
+    const fx = u - col, fy = v - row;
+    return (light[i]*(1-fx) + light[i+1]*fx)*(1-fy) + (light[i+w]*(1-fx) + light[i+w+1]*fx)*fy;
+  }
+  let prev = draw(0), mid = draw(1), rate = 0, motion = 0;
+  for (let i = 2; i < frames; i++) {
+    const next = draw(i), r = mid.rect;
+    let count = 0, flashes = 0;
+    for (let y = 4; y < h - 4; y++) for (let x = 4; x < w - 4; x++) {
+      const px = r.x + (x + .5) * r.w / w, py = r.y + (y + .5) * r.h / h;
+      const l = mid.light[x + y*w], a = l - sample(prev, px, py), b = sample(next, px, py) - l;
+      if (!Number.isFinite(a + b)) continue;
+      count++;
+      motion += Math.abs(a);
+      if (a * b < 0 && Math.min(Math.abs(a), Math.abs(b)) > 24) flashes++;
+    }
+    if (!count) throw Error('No overlapping pixels');
+    rate += flashes / count;
+    prev = mid;
+    mid = next;
+  }
+  if (!motion) throw Error('No motion detected');
+  return Math.round(1e6 * rate / (frames - 2));
+}
+
+try {
+  const page = await browser.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.goto(url.href);
+  await page.waitForFunction(() => window.CAFE, null, { timeout: 60000 });
+  const time = '2027-06-18T13:22:10Z';
+  const cases = {
+    daylight: { time, zoom: 1, tick: 41, frames: 24 },
+    pan: { time, zoom: 1.75, dx: .0009, frames: 32 },
+    zoom: { time, zoom: 1.28, dz: .019, frames: 25 },
+    portrait: { time, zoom: 1.02, dz: .008, frames: 24, w: 390, h: 780 },
+    night: { time: '2027-06-01T22:15:00Z', zoom: 1.7, dx: .001, frames: 28 }
+  };
+  for (const [name, shot] of Object.entries(cases)) {
+    const ppm = await page.evaluate(measure, shot);
+    console.log(name, ppm, 'flashes per million pixels per frame');
+    // Allow for rasterizer differences. The camera tests keep time fixed.
+    if (ppm > (shot.tick ? 12 : 1200)) errors.push(name + ' flicker regression');
+  }
+  assert.deepEqual(errors, []);
+} finally {
+  await browser.close();
+}

@@ -1,6 +1,6 @@
 // Turns the scene into paint. Every stroke has its own place on the canvas and picks its color up from whatever is under it.
 import * as T from 'three';
-import { dice } from './kit.js';
+import { dice, ramp } from './kit.js';
 const FS = 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}', quad = new T.PlaneGeometry(2, 2), cam = new T.Camera();
 const pass = (frag, uniforms, o = {}) => { const m = new T.Mesh(quad, new T.ShaderMaterial({ vertexShader: FS, fragmentShader: 'precision highp float;varying vec2 vUv;' + frag, uniforms, depthTest: false, depthWrite: false, ...o })); m.frustumCulled = false; return m; };
 /** eight brushes on one sheet */
@@ -11,33 +11,110 @@ export class Painter {
     this.gl = gl; const half = gl.extensions.has('EXT_color_buffer_float') || gl.extensions.has('EXT_color_buffer_half_float'), type = half ? T.HalfFloatType : T.UnsignedByteType; this.finest = finest;
     const rt = (o) => new T.WebGLRenderTarget(4, 4, { type, depthBuffer: false, ...o });
     this.scene = rt({ depthBuffer: true, samples: msaa, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter }); this.ten = [rt(), rt()]; this.out = new T.WebGLRenderTarget(4, 4, { depthBuffer: false }); this.brush = brushes();
-    const u = this.u = { uScene: { value: this.scene.texture }, uTen: { value: this.ten[0].texture }, uBrush: { value: this.brush }, uView: { value: new T.Vector4(0, 0, 1, 1) }, uPx: { value: new T.Vector2() }, uSrc: { value: null }, uDir: { value: new T.Vector2() }, uTexel: { value: new T.Vector2() }, uOut: { value: this.out.texture }, uAsp: { value: 1 }, uNight: { value: 0 }, uZoom: { value: 1 }, uFade: { value: 1 } };
+    const u = this.u = { uScene: { value: this.scene.texture }, uTen: { value: this.ten[0].texture }, uBrush: { value: this.brush }, uView: { value: new T.Vector4(0, 0, 1, 1) }, uPx: { value: new T.Vector2() }, uSrc: { value: null }, uDir: { value: new T.Vector2() }, uTexel: { value: new T.Vector2() }, uOut: { value: this.out.texture }, uShop: { value: new T.Vector4() }, uNight: { value: 0 } };
     this.pTen = pass(TONE + /* glsl */`uniform sampler2D uScene;uniform vec2 uTexel;float L(vec2 o,float l){return dot(tone(textureLod(uScene,vUv+o*uTexel,l).rgb),vec3(.3,.55,.15));}
 void main(){float a=L(vec2(-1,-1),0.),b=L(vec2(0,-1),0.),c=L(vec2(1,-1),0.),d=L(vec2(-1,0),0.),e=L(vec2(0),0.),f=L(vec2(1,0),0.),g=L(vec2(-1,1),0.),h=L(vec2(0,1),0.),i=L(vec2(1,1),0.);vec2 s=vec2(c+2.*f+i-a-2.*d-g,g+2.*h+i-a-2.*b-c)*.25;float far=L(vec2(0.),3.5);gl_FragColor=vec4(s.x*s.x,s.y*s.y,s.x*s.y,clamp(length(s)*1.7+abs(e-far)*.9,0.,1.));}`, u);
     this.pBlur = pass(/* glsl */`uniform sampler2D uSrc;uniform vec2 uDir;void main(){vec4 s=texture2D(uSrc,vUv)*.2;s+=(texture2D(uSrc,vUv+uDir)+texture2D(uSrc,vUv-uDir))*.17;s+=(texture2D(uSrc,vUv+uDir*2.)+texture2D(uSrc,vUv-uDir*2.))*.12;s+=(texture2D(uSrc,vUv+uDir*3.)+texture2D(uSrc,vUv-uDir*3.))*.075;s+=(texture2D(uSrc,vUv+uDir*4.)+texture2D(uSrc,vUv-uDir*4.))*.035;gl_FragColor=s;}`, u);
     this.pUnder = pass(TONE + 'uniform sampler2D uScene;void main(){gl_FragColor=vec4(tone(textureLod(uScene,vUv,3.5).rgb),1.);}', u);
-    this.pFinal = pass(/* glsl */`uniform sampler2D uOut;uniform vec2 uPx;uniform vec4 uView;uniform float uNight,uZoom,uAsp;float L(vec2 o){return dot(texture2D(uOut,vUv+o/uPx).rgb,vec3(.33));}float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
-void main(){vec3 c=texture2D(uOut,vUv).rgb;float dx=L(vec2(1.,0.))-L(vec2(-1.,0.)),dy=L(vec2(0.,1.))-L(vec2(0.,-1.));float em=clamp((dx*-.55+dy*.8),-.12,.12);c+=em*.34*(.35+c);
+    // Glaze the areas of activity with finer colour from the same instant.
+    // The sky, brick and street keep their broad, dry brush strokes.
+    this.pFinal = pass(TONE + /* glsl */`
+uniform sampler2D uOut, uScene, uTen;
+uniform vec2 uPx;
+uniform vec4 uView, uShop;
+uniform float uNight;
+float L(vec2 o){return dot(texture2D(uOut,vUv+o/uPx).rgb,vec3(.33));}
+float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+void main(){
+  vec3 c = texture2D(uOut,vUv).rgb;
+  vec2 p = uView.xy + vUv*uView.zw;
+  vec2 border = min(p-uShop.xy,uShop.zw-p);
+  float shop = smoothstep(-.09,.025,min(border.x,border.y));
+  float detail = smoothstep(.026,.20,texture2D(uTen,vUv).a);
+  vec3 pigment = tone(textureLod(uScene,vUv,.22).rgb);
+  // Soften stray dabs across silhouettes while keeping the raised grain.
+  vec3 wash = tone(textureLod(uScene,vUv,1.35).rgb);
+  vec3 delta = c-wash;
+  c -= delta * (.52*smoothstep(.11,.48,length(delta)));
+  float glaze = mix(.03,.33,shop) + mix(.28,.20,shop)*detail;
+  c = mix(c,pigment,glaze);
+  // A little value separation inside the shop, where people overlap furniture.
+  c += (c-.48)*shop*.085;
+  float dx=L(vec2(1.,0.))-L(vec2(-1.,0.)),dy=L(vec2(0.,1.))-L(vec2(0.,-1.));
+  float em=clamp((dx*-.55+dy*.8),-.12,.12);
+  c+=em*.26*(.35+c);
 vec2 q=gl_FragCoord.xy;float wv=sin(q.x*1.57)*sin(q.y*1.57);c*=1.+wv*.012;vec2 k=vUv-.5;c*=1.-dot(k,k)*mix(.16,.34,uNight);c=mix(c,c*c*(3.-2.*c),.18);c=mix(c,vec3(dot(c,vec3(.3,.55,.15)))*vec3(.92,1.,1.1),.06*uNight);c+=(h(q)-.5)/255.;gl_FragColor=vec4(c,1.);}`, u);
     const g = new T.InstancedBufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute([-.5, -.5, 0, .5, -.5, 0, .5, .5, 0, -.5, .5, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); this.layers = [];
-    for (let i = 0; i < 5; i++) { const q = g.clone(), un = { ...u, uCell: { value: 1 }, uGrid: { value: new T.Vector4() }, uLevel: { value: 0 }, uK: { value: 0 } }; const m = new T.Mesh(q, new T.ShaderMaterial({ glslVersion: T.GLSL3, uniforms: un, depthTest: false, depthWrite: false, transparent: true, blending: T.CustomBlending, blendSrc: T.SrcAlphaFactor, blendDst: T.OneMinusSrcAlphaFactor, vertexShader: /* glsl */`precision highp float;precision highp int;${TONE}
-uniform sampler2D uScene,uTen;uniform vec4 uView,uGrid;uniform float uCell,uLevel,uK,uAsp;uniform vec2 uPx;out vec2 vB;out vec3 vC;out float vA;
+    for (let i = 0; i < 5; i++) { const q = g.clone(), un = { ...u, uFade: { value: 1 }, uCell: { value: 1 }, uGrid: { value: new T.Vector4() }, uLevel: { value: 0 }, uK: { value: 0 } }; const m = new T.Mesh(q, new T.ShaderMaterial({ glslVersion: T.GLSL3, uniforms: un, depthTest: false, depthWrite: false, transparent: true, blending: T.CustomBlending, blendSrc: T.SrcAlphaFactor, blendDst: T.OneMinusSrcAlphaFactor, vertexShader: /* glsl */`precision highp float;precision highp int;${TONE}
+uniform sampler2D uScene,uTen;uniform vec4 uView,uGrid;uniform float uCell,uLevel,uK,uFade;uniform vec2 uPx;out vec2 vB;out vec3 vC;out float vA;
 float h(vec2 p,float s){p=fract((p+s*17.13)*vec2(.12334,.45621));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 void main(){int cx=int(uGrid.z)/4,cy=int(uGrid.w)/4,per=cx*cy,ph=gl_InstanceID/per,r=gl_InstanceID-ph*per;ph=(ph*7+3)&15;vec2 id=uGrid.xy+vec2(float((r%cx)*4+(ph&3)),float((r/cx)*4+(ph>>2)));
  vec2 c=(id+.5+(vec2(h(id,1.+uK),h(id,2.+uK))-.5)*.95)*uCell;vec2 uv=(c-uView.xy)/uView.zw;vec2 cu=clamp(uv,.001,.999);vA=0.;vB=vec2(0.);vC=vec3(0.);gl_Position=vec4(9.,9.,9.,1.);
- vec4 t=textureLod(uTen,cu,0.);float rnd=h(id,3.+uK);float need=uLevel<.55?-1.:uLevel<1.6?mix(.012,.06,(uLevel-.55)/1.05):uLevel<2.6?mix(.06,.13,uLevel-1.6):mix(.13,.24,(uLevel-2.6));if(t.a<need*(.7+.6*rnd))return;
- float wpx=uCell/uView.w*uPx.y;float lod=max(0.,log2(wpx*float(textureSize(uScene,0).y)/uPx.y*.42));vec4 s0=textureLod(uScene,cu,lod);float hint=textureLod(uScene,cu,0.).a;
- float J=t.x+t.y,D=t.x-t.y;float coh=sqrt(D*D+4.*t.z*t.z)/(J+1e-5);float ea=.5*atan(2.*t.z,D)+1.5708;float fl=(sin(c.x*5.1+sin(c.y*7.3)*1.7)+sin(c.y*6.2-c.x*3.1))*.35;float base=hint>.002?hint*3.14159:1.2+fl*2.4;base+=fl*.22+(h(id,4.+uK)-.5)*.34;float w=smoothstep(.0002,.004,J)*coh;vec2 a2=mix(vec2(cos(2.*base),sin(2.*base)),vec2(cos(2.*ea),sin(2.*ea)),w);float an=.5*atan(a2.y,a2.x);vec2 d=vec2(cos(an),sin(an));
- float len=uCell*mix(3.1,2.3,smoothstep(0.,2.,uLevel))*(.75+.6*h(id,5.+uK)),wid=uCell*(1.08+.35*h(id,6.+uK));vec3 c0=tone(s0.rgb);float f=1.,b=1.;for(int i=1;i<4;i++){float q=float(i)/3.*len*.5;vec2 o=d*q/uView.zw;if(f>.99&&distance(tone(textureLod(uScene,clamp(uv+o,.001,.999),lod).rgb),c0)>.13)f=(float(i)-.45)/3.;if(b>.99&&distance(tone(textureLod(uScene,clamp(uv-o,.001,.999),lod).rgb),c0)>.13)b=(float(i)-.45)/3.;}
+ vec4 t = textureLod(uTen,cu,0.);
+ float rnd = h(id,3.+uK);
+ // Small changes in contrast should change pressure gradually.
+ float need = mix(.016,.18,smoothstep(.7,3.3,uLevel))*(.76+.48*rnd);
+ float pressure = mix(1.,smoothstep(.40*need,1.62*need,t.a),smoothstep(.42,1.,uLevel));
+ if (pressure <= 0.) return;
+ float wpx = uCell/uView.w*uPx.y;
+ float lod = max(.55,log2(wpx*float(textureSize(uScene,0).y)/uPx.y*.45));
+ vec4 s0 = textureLod(uScene,cu,lod);
+ float hint = textureLod(uScene,cu,min(lod,.85)).a;
+ float J=t.x+t.y,D=t.x-t.y;
+ float fl=(sin(c.x*5.1+sin(c.y*7.3)*1.7)+sin(c.y*6.2-c.x*3.1))*.35;
+ float base=mix(1.2+fl*2.4,hint*3.14159,smoothstep(0.,.004,hint));
+ base+=fl*.22+(h(id,4.+uK)-.5)*.34;
+ // Double angles identify opposite directions. Shorten the brush when
+ // the grain and the edge disagree about the axis of the stroke.
+ vec2 axis=vec2(cos(2.*base),sin(2.*base));
+ vec2 edge=-vec2(D,2.*t.z);
+ float mag=length(edge);
+ float w=smoothstep(.00025,.005,J)*mag/(J+1e-5);
+ vec2 a2=mix(axis,edge/max(.00001,mag),w);
+ float an=.5*atan(a2.y,a2.x+.00001);
+ vec2 d=vec2(cos(an),sin(an));
+ // Keep the asymmetric bristles facing the same way near vertical edges.
+ if (dot(d,vec2(.8,.6))<0.) d=-d;
+ float len=uCell*mix(3.1,2.3,smoothstep(0.,2.,uLevel))*(.75+.6*h(id,5.+uK));
+ float wid=uCell*(1.08+.35*h(id,6.+uK));
+ len*=mix(.56,1.,smoothstep(0.,.55,length(a2)));
+ vec3 c0=tone(s0.rgb);
+ // Integrate how far both ends can go before crossing a colour boundary.
+ vec2 reach=vec2(1./6.),openEnds=vec2(1.);
+ for(int i=1;i<4;i++){
+   vec2 o=d*(float(i)/6.*len)/uView.zw;
+   vec3 c1=tone(textureLod(uScene,clamp(uv+o,.001,.999),lod).rgb);
+   vec3 c2=tone(textureLod(uScene,clamp(uv-o,.001,.999),lod).rgb);
+   openEnds*=1.-smoothstep(.075,.21,vec2(distance(c1,c0),distance(c2,c0)));
+   reach+=openEnds*(i==3?1./6.:1./3.);
+ }
+ float f=reach.x,b=reach.y;
  float l0=len*.5*(f+b);vec2 mid=c+d*len*.25*(f-b);wid=min(wid,max(l0*.9,uCell*.55));if(rnd<.5)d=-d;vec2 n=vec2(-d.y,d.x);vec2 p=mid+d*position.x*l0+n*position.y*wid;
- vec3 j=vec3(h(id,7.),h(id,8.),h(id,9.))-.5;vC=c0*(1.+j.x*.13)+j*vec3(.028,.018,.034);vA=.93;float br=floor(h(id,10.+uK)*8.);vB=(vec2(position.x+.5,position.y+.5)*.96+.02+vec2(mod(br,4.),floor(br/4.)))*vec2(.25,.5);
- vec2 q=(p-uView.xy)/uView.zw*2.-1.;gl_Position=vec4(q,0.,1.);}`, fragmentShader: /* glsl */`precision highp float;uniform sampler2D uBrush;in vec2 vB;in vec3 vC;in float vA;out vec4 o;void main(){vec4 b=texture(uBrush,vB);o=vec4(vC*(.91+.18*b.r),b.g*vA);}` })); m.frustumCulled = false; m.material.uniforms = un; this.layers.push({ m, un, g: q }); }
+ vec3 j=vec3(h(id,7.),h(id,8.),h(id,9.))-.5;vC=c0*(1.+j.x*.148)+j*vec3(.028,.018,.034);vA=.92*pressure*uFade;float br=floor(h(id,10.+uK)*8.);vB=(vec2(position.x+.5,position.y+.5)*.96+.02+vec2(mod(br,4.),floor(br/4.)))*vec2(.25,.5);
+ vec2 q=(p-uView.xy)/uView.zw*2.-1.;gl_Position=vec4(q,0.,1.);}`, fragmentShader: /* glsl */`precision highp float;uniform sampler2D uBrush;in vec2 vB;in vec3 vC;in float vA;out vec4 o;void main(){vec4 b=texture(uBrush,vB);o=vec4(vC*(.9+.20*b.r),b.g*vA);}` })); m.frustumCulled = false; m.material.uniforms = un; this.layers.push({ m, un, g: q }); }
   }
   /** w, h: how many pixels to paint; k: how finely to look at the scene first */
   size(w, h, k = .75) { this.w = w; this.h = h; const sw = Math.round(w * k), sh = Math.round(h * k); this.scene.setSize(sw, sh); for (const t of this.ten) t.setSize(sw >> 1, sh >> 1); this.out.setSize(w, h); this.u.uPx.value.set(w, h); this.sw = sw; this.sh = sh; }
   draw(view, to = null) { const { gl, u } = this, go = (m, t) => { gl.setRenderTarget(t); gl.render(m, cam); }; gl.autoClear = false; u.uView.value.set(view.x, view.y, view.w, view.h);
     u.uTexel.value.set(1 / this.sw, 1 / this.sh); go(this.pTen, this.ten[0]); u.uSrc.value = this.ten[0].texture; u.uDir.value.set(2 / this.sw, 0); go(this.pBlur, this.ten[1]); u.uSrc.value = this.ten[1].texture; u.uDir.value.set(0, 2 / this.sh); go(this.pBlur, this.ten[0]);
     go(this.pUnder, this.out); const S0 = 1 / 30, z = Math.log2(1 / view.h); let k = Math.floor(z + .5); this.count = 0;
-    for (const L of this.layers) { const lv = k - z; if (lv > this.finest + .3) break; const cell = S0 * 2 ** -k, x0 = Math.floor(view.x / cell / 4 - .6) * 4, y0 = Math.floor(view.y / cell / 4 - .6) * 4, nx = Math.ceil((view.x + view.w) / cell / 4 + .6) * 4 - x0, ny = Math.ceil((view.y + view.h) / cell / 4 + .6) * 4 - y0; L.un.uCell.value = cell; L.un.uGrid.value.set(x0, y0, nx, ny); L.un.uLevel.value = Math.max(0, lv); L.un.uK.value = ((k % 7) + 7) % 7 * 3.1; L.g.instanceCount = nx * ny; this.count += nx * ny; go(L.m, this.out); k++; }
+    for (const L of this.layers) {
+      const lv = k - z;
+      if (lv > this.finest + .3) break;
+      const cell = S0 * 2 ** -k;
+      const x0 = Math.floor(view.x / cell / 4 - .6) * 4, y0 = Math.floor(view.y / cell / 4 - .6) * 4;
+      const nx = Math.ceil((view.x + view.w) / cell / 4 + .6) * 4 - x0;
+      const ny = Math.ceil((view.y + view.h) / cell / 4 + .6) * 4 - y0;
+      // Each canvas grid arrives and leaves at zero opacity during zoom.
+      L.un.uFade.value = ramp(-.5, 0, lv) * ramp(this.finest + .3, this.finest - .2, lv);
+      L.un.uCell.value = cell;
+      L.un.uGrid.value.set(x0, y0, nx, ny);
+      L.un.uLevel.value = Math.max(0, lv);
+      L.un.uK.value = ((k % 7) + 7) % 7 * 3.1;
+      L.g.instanceCount = nx * ny;
+      this.count += nx * ny;
+      go(L.m, this.out);
+      k++;
+    }
     go(this.pFinal, to); gl.autoClear = true; }
 }

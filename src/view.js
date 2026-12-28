@@ -11,7 +11,7 @@ const R = new T.Matrix4().makeScale(1, -1, 1);
 export class View {
   constructor(place, canvas, o = {}) {
     this.place = place; const gl = this.gl = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', alpha: false }); gl.setPixelRatio(1); gl.outputColorSpace = T.LinearSRGBColorSpace; gl.toneMapping = T.NoToneMapping; gl.info.autoReset = false;
-    this.paint = new Painter(gl, o); this.over = new Overlay(); this.cam = new T.PerspectiveCamera(FOV, ASPECT, .5, 1200); this.cam.position.set(...EYE); this.cam.lookAt(...AIM); this.cam.layers.enable(1); this.cam.updateMatrixWorld(); U.uEye.value.set(...EYE);
+    this.paint = new Painter(gl, o); this.paint.u.uShop.value.fromArray(SHOP); this.over = new Overlay(); this.cam = new T.PerspectiveCamera(FOV, ASPECT, .5, 1200); this.cam.position.set(...EYE); this.cam.lookAt(...AIM); this.cam.layers.enable(1); this.cam.updateMatrixWorld(); U.uEye.value.set(...EYE);
     this.mir = this.cam.clone(); this.mir.matrixWorldAutoUpdate = false; this.mir.layers.enable(1);
     const shade = (s) => { const t = new T.WebGLRenderTarget(s, s); t.depthTexture = new T.DepthTexture(s, s, T.UnsignedIntType); return t; }; this.sunRT = shade(2048); this.spillRT = shade(1024); U.uSunMap.value = this.sunRT.depthTexture; U.uSpillMap.value = this.spillRT.depthTexture;
     this.sunCam = new T.OrthographicCamera(-20, 20, 18, -18, 1, 110); this.spillCam = new T.PerspectiveCamera(140, 1, .3, 26); this.spillCam.position.copy(U.uSpillPos.value); this.spillCam.lookAt(1.6, .6, 6); this.spillCam.updateMatrixWorld(); U.uSpillMat.value.multiplyMatrices(this.spillCam.projectionMatrix, this.spillCam.matrixWorldInverse);
