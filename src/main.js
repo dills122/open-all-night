@@ -55,10 +55,21 @@ function open() {
   // ---- your lamp, and the sound ----
   const lamp = (on = !stage.lamp) => { stage.lamp = on; document.body.classList.toggle('lit', on); $('bLamp').setAttribute('aria-pressed', on); }; $('bLamp').onclick = () => lamp();
   // It always opens quiet. Then there's a speaker in the corner that asks, and once you've said yes, two sliders
-  let snd = null, busy = false; const ears = $('ears'), vol = () => [$('vMusic'), $('vFx')].map((e) => e.value / 100);
-  const mixed = () => { for (const e of [$('vMusic'), $('vFx')]) { e.style.setProperty('--v', e.value + '%'); keep(e.id, e.value); } snd?.mix(...vol()); heardAs(); }, heardAs = () => { const on = !!snd?.on, b = $('bSound'); ears.classList.toggle('on', on && vol().some((v) => v > 0)); ears.classList.toggle('live', on); $('mix').hidden = !on; b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', on ? 'Turn the sound off' : 'Turn the sound on'); $('say').textContent = on ? '' : 'Turn the sound on?'; if (on) ears.classList.add('heard'); };
-  for (const e of [$('vMusic'), $('vFx')]) { const v = keep(e.id); if (v !== null && v >= 0 && v <= 100) e.value = v; e.style.setProperty('--v', e.value + '%'); e.oninput = mixed; }
-  const sound = async () => { if (busy) return; const b = $('bSound'); if (!snd?.on && !vol().some((v) => v > 0)) { $('vMusic').value = $('vFx').value = 70; mixed(); } if (snd) { if (snd.on) snd.stop(); else snd.start(); return heardAs(); } busy = true; b.setAttribute('aria-busy', 'true'); $('say').textContent = 'One moment…'; try { const ctx = new (window.AudioContext ?? window.webkitAudioContext)(), raw = $('snd').textContent; ctx.resume(); snd = await makeSound(ctx, Uint8Array.from(atob(raw), (c) => c.charCodeAt(0)).buffer); snd.mix(...vol(), .001); snd.start(); heardAs(); } catch (e) { console.error(e); $('say').textContent = 'No sound here, sorry'; b.disabled = true; } busy = false; b.removeAttribute('aria-busy'); }; $('bSound').onclick = sound;
+  let snd = null, busy = false; const ears = $('ears'), sliders = [$('vMusic'), $('vFx')];
+  const vol = () => sliders.map((e) => e.value / 100);
+  const mixed = () => { for (const e of sliders) { e.style.setProperty('--v', e.value + '%'); keep(e.id, e.value); } snd?.mix(...vol()); heardAs(); }, heardAs = () => { const on = !!snd?.on, b = $('bSound'); ears.classList.toggle('on', on && vol().some((v) => v > 0)); ears.classList.toggle('live', on); $('mix').hidden = !on; b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', on ? 'Turn the sound off' : 'Turn the sound on'); $('say').textContent = on ? '' : 'Turn the sound on?'; if (on) ears.classList.add('heard'); };
+  for (const e of sliders) { const v = keep(e.id); if (v !== null && v >= 0 && v <= 100) e.value = v; e.style.setProperty('--v', e.value + '%'); e.oninput = mixed; }
+  const sound = async () => {
+    if (busy) return;
+    const b = $('bSound');
+    if (!snd?.on && !vol().some((v) => v > 0)) {
+      for (const e of sliders) e.value = e.defaultValue;
+      mixed();
+    }
+    if (snd) { if (snd.on) snd.stop(); else snd.start(); return heardAs(); }
+    busy = true; b.setAttribute('aria-busy', 'true'); $('say').textContent = 'One moment…'; try { const ctx = new (window.AudioContext ?? window.webkitAudioContext)(), raw = $('snd').textContent; ctx.resume(); snd = await makeSound(ctx, Uint8Array.from(atob(raw), (c) => c.charCodeAt(0)).buffer); snd.mix(...vol(), .001); snd.start(); heardAs(); } catch (e) { console.error(e); $('say').textContent = 'No sound here, sorry'; b.disabled = true; } busy = false; b.removeAttribute('aria-busy');
+  };
+  $('bSound').onclick = sound;
   let heard = 0;
   const hear = (hidden) => {
     if (!snd?.on) return;
