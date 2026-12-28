@@ -8,7 +8,7 @@ function brushes() { const N = 128, c = document.createElement('canvas'); c.widt
 const TONE = /* glsl */`vec3 tone(vec3 c){c=1.-exp(-max(c,0.)*1.32);float l=dot(c,vec3(.3,.55,.15));c=mix(vec3(l),c,1.14);return pow(clamp(c,0.,1.),vec3(.4545));}`;
 export class Painter {
   constructor(gl, { msaa = 4, finest = 3 } = {}) {
-    this.gl = gl; const half = gl.extensions.has('EXT_color_buffer_float') || gl.extensions.has('EXT_color_buffer_half_float'), type = half ? T.HalfFloatType : T.UnsignedByteType; this.finest = finest; this.finish = 'layered';
+    this.gl = gl; const half = gl.extensions.has('EXT_color_buffer_float') || gl.extensions.has('EXT_color_buffer_half_float'), type = half ? T.HalfFloatType : T.UnsignedByteType; this.finest = finest; this.finish = 'combined';
     const rt = (o) => new T.WebGLRenderTarget(4, 4, { type, depthBuffer: false, ...o });
     this.scene = rt({ depthBuffer: true, samples: msaa, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter }); this.ten = [rt(), rt()]; this.out = new T.WebGLRenderTarget(4, 4, { depthBuffer: false }); this.brush = brushes();
     const u = this.u = { uScene: { value: this.scene.texture }, uTen: { value: this.ten[0].texture }, uBrush: { value: this.brush }, uView: { value: new T.Vector4(0, 0, 1, 1) }, uPx: { value: new T.Vector2() }, uSrc: { value: null }, uDir: { value: new T.Vector2() }, uTexel: { value: new T.Vector2() }, uOut: { value: this.out.texture }, uShop: { value: new T.Vector4() }, uNight: { value: 0 }, uLayered: { value: true } };
@@ -50,8 +50,7 @@ void main(){
   float shop = smoothstep(-.09,.025,min(border.x,border.y));
   float daylight = 1. - uNight;
   vec3 pigment = tone(textureLod(uScene,vUv,.22).rgb);
-  float person = smoothstep(.45,1.,current.a);
-  float clarity = uLayered ? 1. : (uCombined ? mix(.32,1.,person) : 0.);
+  float clarity = uLayered ? 1. : (uCombined ? .32 : 0.);
   c = mix(c,pigment,daylight*(1.+clarity)*(.01+.11*shop));
   // Filter pinpricks relative to adjacent brush marks, so a single hot
   // sample cannot dominate the relief. This also keeps night fully painted.
@@ -77,6 +76,18 @@ void main(){
       weight *= 1.-smoothstep(.05,.64,max(current.a,history.a));
       c += delta*.48*daylight*weight;
     }
+  }
+  // A big stroke can carry a bright window onto a dark sleeve (or vice
+  // versa). Limit the excess before adding the relief. Anchor the falloff
+  // to the shop so the correction itself cannot sweep along with a walker.
+  if (uCombined) {
+    float front = smoothstep(-.18,.02,border.x)
+      * smoothstep(uShop.y-.18,uShop.y-.07,p.y)
+      * (1.-smoothstep(uShop.w-.13,uShop.w-.04,p.y));
+    vec3 local = tone(textureLod(uScene,vUv,1.1).rgb);
+    vec3 spill = c-local;
+    float error = abs(dot(spill,vec3(.25,.6,.15)));
+    c -= spill*(.65*daylight*front*max(error-.016,0.)/(error+.014));
   }
   float dx=right-left,dy=up-down;
   float em=clamp((dx*-.55+dy*.8),-.12,.12);

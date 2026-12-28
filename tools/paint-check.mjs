@@ -11,12 +11,12 @@ const browser = await chromium.launch({ args: process.platform === 'darwin'
 
 // Reproject the two neighbouring frames onto the middle one. Counting changes
 // at a fixed screen pixel would also count a perfectly steady moving edge.
-function measure({ time, zoom, dx = 0, dz = 0, tick = 0, light: lighting, frames, w = 960, h = 480 }) {
-  const { view, at, U } = window.CAFE, gl = view.gl.getContext();
+function measure({ time, zoom, dx = 0, dz = 0, tick = 0, light: lighting, frames, w = 960, h = 480, walk = false }) {
+  const { view, stage, at, U } = window.CAFE, gl = view.gl.getContext();
   view.size(w, h, 1, .75);
   const rgba = new Uint8Array(w * h * 4);
   function draw(i) {
-    view.look(1.09 + dx * i, .433, zoom + dz * i);
+    view.look(1.09 + dx * i, walk ? .397 : .433, zoom + dz * i);
     // Frozen guests, reflections and camera. Only the sun or clouds move.
     at(Date.parse(time) + tick * i, lighting === 'cloud' ? { cloud: .32 + .011*i } : {});
     if (lighting === 'sun') {
@@ -31,7 +31,15 @@ function measure({ time, zoom, dx = 0, dz = 0, tick = 0, light: lighting, frames
     for (let j = 0; j < light.length; j++) {
       light[j] = .25 * rgba[j*4] + .6 * rgba[j*4+1] + .15 * rgba[j*4+2];
     }
-    return { light, rect: view.rect };
+    const frame = { light, rect: view.rect };
+    if (walk) {
+      const b = stage.bodies.find(b => b.open && b.seg.do === 'walk');
+      if (!b) throw Error('Missing pedestrian in front of the shop');
+      const p = view.cam.position.clone().set(b.x, b.y + .82, b.z).project(view.cam);
+      frame.x = (p.x + 1) * w / 2;
+      frame.y = (p.y + 1) * h / 2;
+    }
+    return frame;
   }
   function sample({ light, rect }, x, y) {
     const u = (x - rect.x) / rect.w * w - .5, v = (y - rect.y) / rect.h * h - .5;
@@ -45,12 +53,18 @@ function measure({ time, zoom, dx = 0, dz = 0, tick = 0, light: lighting, frames
     const next = draw(i), r = mid.rect;
     let count = 0, flashes = 0, bright = 0;
     for (let y = 4; y < h - 4; y++) for (let x = 4; x < w - 4; x++) {
+      // Follow the strips of glass and pavement on either side of the
+      // walker. Exclude the torso and measure at fixed background points.
+      if (walk) {
+        const distance = Math.abs(x - mid.x) / h;
+        if (distance < .057 || distance > .123 || Math.abs(y - mid.y) > .20 * h) continue;
+      }
       const px = r.x + (x + .5) * r.w / w, py = r.y + (y + .5) * r.h / h;
       const l = mid.light[x + y*w], a = l - sample(prev, px, py), b = sample(next, px, py) - l;
       if (!Number.isFinite(a + b)) continue;
       count++;
       motion += Math.abs(a);
-      if (a * b < 0 && Math.min(Math.abs(a), Math.abs(b)) > 24) {
+      if (a * b < 0 && Math.min(Math.abs(a), Math.abs(b)) > (walk ? 10 : 24)) {
         flashes++;
         if (a > 0) bright++;
       }
@@ -174,6 +188,8 @@ try {
       : 'layered' in paint ? ['midpoint', 'layered'] : ['baseline'];
   });
   const switchable = styles.length > 1;
+  const initial = await page.evaluate(() => window.CAFE.view.paint.finish);
+  if (!process.argv[2]) assert.equal(initial, 'combined', 'Default paint finish');
   const temporal = await page.evaluate(() => 'uReuse' in window.CAFE.view.paint.u);
   if (temporal) await page.evaluate(checkHistory, Date.parse(time));
   if (switchable) {
@@ -198,6 +214,14 @@ try {
     const after = await page.evaluate(walkerTrail, 'combined');
     console.log('Bright walker trail pixels, Midpoint', before, 'Combined', after);
     assert.ok(before > 0 && after < before * .15, 'Walker left a bright trail');
+    const walk = { time: '2027-03-24T08:11:46Z', zoom: 1.8, tick: 42, frames: 64, w: 1536, h: 768, walk: true };
+    const flashes = {};
+    for (const name of ['layered', 'combined']) {
+      await page.evaluate(name => window.CAFE.setFinish(name), name);
+      flashes[name] = (await page.evaluate(measure, walk)).bright;
+    }
+    console.log('Bright flashes beside the walker per million pixels per frame', flashes);
+    if (!process.argv[2]) assert.ok(flashes.combined < flashes.layered * .6, 'Shopfront shimmer regression');
   }
   for (const style of styles) {
     if (switchable) await page.evaluate(name => window.CAFE.setFinish(name), style);
@@ -219,7 +243,7 @@ try {
     const stage = await page.evaluateHandle(() => window.CAFE.stage);
     const start = await page.evaluate(() => window.CAFE.time());
     if (temporal) {
-      assert.equal(await page.getAttribute('#layered', 'aria-pressed'), 'true');
+      assert.equal(await page.getAttribute('#' + (initial || 'layered'), 'aria-pressed'), 'true');
       await page.click('#midpoint');
       await page.waitForFunction(() => window.CAFE.view.paint.u.uReuse.value);
     }
