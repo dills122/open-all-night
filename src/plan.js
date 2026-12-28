@@ -30,6 +30,24 @@ const both = (a, b) => { const sum = new Map(); for (const x of `${a}, ${b}`.spl
 const cache = new Map();
 let owner, windowPlan;
 export const forgetPlans = () => { cache.clear(); windowPlan = null; };
+
+// Use the date on the receipt, never the clock at the time of a replay.
+const SECOND_SITTING = '2027-01-01';
+
+// A table can only become available just after a booking ends (or, for
+// an earlier visit, just before one starts). Keep the usual 3/4 minute buffers.
+function breakfastOffsets(busy, arrival, departure) {
+  const later = new Set([28]), earlier = new Set([-13]);
+  for (const bookings of Object.values(busy)) for (const [start, end] of bookings) {
+    const delay = Math.ceil((end + 3 * MIN - arrival) / MIN);
+    const early = Math.floor((start - 4 * MIN - departure) / MIN);
+    if (delay > 27 && delay <= 120) later.add(delay);
+    if (early < -12 && early >= -90) earlier.add(early);
+  }
+  // Prefer the next sitting. Only try an earlier breakfast if that fails.
+  return [...later].sort((a, b) => a - b).concat([...earlier].sort((a, b) => b - a)).map(m => m / 60);
+}
+
 export function plan(n) {
   if (owner !== theTown()) { forgetPlans(); owner = theTown(); }
   if (cache.has(n)) return cache.get(n); if (cache.size > 6) cache.delete(cache.keys().next().value);
@@ -37,7 +55,36 @@ export function plan(n) {
   const free = (s, a, b) => !(busy[s] ?? []).some(([x, y]) => a < y && b > x), hold = (s, a, b) => (busy[s] ??= []).push([a, b]), PAIRS = [['w1a', 'w1b'], ['w2a', 'w2b'], ['w3a', 'w3b'], ['b1', 'b2'], ['s1', 's2'], ['s3', 's4']], ONES = ['s1', 's4', 'w3b', 'w1b', 's2', 's3', 'b2', 'w2a', 'w3a', 'w2b', 'w1a', 'b1'];
   // ---- regulars first, most settled in their ways first of all; if a seat's taken they sit somewhere else, or wait a bit ----
   for (const g of today.ghosts) { hold('w1a', T(5), T(11)); hold('w1b', T(5), T(11)); P.roll.push({ t: T(g.at), label: g.label, items: '', note: g.note }); }
-  for (const v of today.visits) { let done = false; for (const late of v.exact ? [0, .06] : [0, .2, -.2, .45]) { const sit = T(v.at + late), up = T(Math.min(v.at + late + v.len, 28.6)), tries = [v.seats, ...(v.alt ?? []), ...(v.who.length === 2 ? PAIRS : v.who.length === 1 ? ONES.map((x) => [x]) : [])], seats = tries.find((q) => q.length >= v.who.length && q.every((s) => free(s, sit - 3 * MIN, up + 4 * MIN))); if (!seats || sit < T(5.2)) continue; seats.forEach((s) => hold(s, sit - 3 * MIN, up + 4 * MIN)); const e = v.ferry ? 'H' : pick(['L', 'R'], 'home', v.who[0]); visits.push({ ...v, seats: seats.slice(0, Math.max(v.who.length, v.two ? 2 : 1)), sit, up, from: e, to: e, bag: v.ferry }); done = true; break; } if (!done) (P.missed ??= []).push(v.label); }
+  function seat(v, offsets, retry = false) {
+    const fallback = v.who.length === 2 ? PAIRS : v.who.length === 1 ? ONES.map(s => [s]) : [];
+    const tries = [v.seats, ...(v.alt ?? []), ...fallback];
+    const assigned = Math.max(v.who.length, v.two ? 2 : 1);
+    for (const offset of offsets) {
+      const sit = T(v.at + offset), up = T(Math.min(v.at + offset + v.len, 28.6));
+      if (sit < T(5.2)) continue;
+      if (retry && visits.some(other => other.sit < up + 24 * MIN && other.up > sit - 24 * MIN &&
+        other.who.some(id => v.who.includes(id)))) continue;
+      const seats = tries.find(q => q.length >= (retry ? assigned : v.who.length) &&
+        q.every(s => free(s, sit - 3 * MIN, up + 4 * MIN)));
+      if (!seats) continue;
+      seats.forEach(s => hold(s, sit - 3 * MIN, up + 4 * MIN));
+      const e = v.ferry ? 'H' : pick(['L', 'R'], 'home', v.who[0]);
+      visits.push({ ...v, seats: seats.slice(0, assigned), sit, up, from: e, to: e, bag: v.ferry });
+      return true;
+    }
+    return false;
+  }
+  // Finish the original pass first so a retry never moves another regular.
+  const waiting = [];
+  for (const v of today.visits) {
+    if (!seat(v, v.exact ? [0, .06] : [0, .2, -.2, .45])) waiting.push(v);
+  }
+  for (const v of waiting) {
+    if (d >= SECOND_SITTING && v.at >= 7 && v.at < 8 && !v.exact && !v.ferry && !v.party && v.who.length <= 2) {
+      if (seat(v, breakfastOffsets(busy, T(v.at), T(v.at + v.len)), true)) continue;
+    }
+    (P.missed ??= []).push(v.label);
+  }
   const out = props(T(12)).tables, xmas = md === '12-25', dark = sp.cut; let id = 0;
   const seatFor = (k, a, b, hr) => { const open = (l) => l.filter((s) => free(s, a - 3 * MIN, b + 4 * MIN)), W = weather(a), pairs = [['w2a', 'w2b'], ['w3a', 'w3b'], ['w1a', 'w1b'], ['b1', 'b2'], ...(out && W.rain < .1 && hr > 9 && hr < 20.5 ? [['o1a', 'o1b'], ['o2a', 'o2b'], ['o1a', 'o1b']] : [])]; if (k === 2) { const c = pairs.filter((p) => open(p).length === 2); return c.length ? pick(c, 'sp', n, id) : null; } const one = open(['s1', 's2', 's3', 's4', 's1', 's4', 'w2a', 'w3b', 'w1b', 'b2', ...(out && W.rain < .1 && hr > 9 && hr < 20.5 ? ['o1b', 'o2a', 'o2b'] : [])]); return one.length ? [pick(one, 'so', n, id)] : null; };
   const stranger = (at, len, k, o = {}) => { const hr = (at - day0) / H, s = seatFor(k, at, at + len, hr); id++; if (!s) return; s.forEach((q) => hold(q, at - 3 * MIN, at + len + 4 * MIN)); const items = k === 2 ? both(pick(meal(hr), 'm1', n, id), pick(meal(hr), 'm2', n, id)) : pick(meal(hr), 'm1', n, id), e = pick(['L', 'R', 'L', 'R', 'H'], 'fr', n, id); visits.push({ who: s.map((_, i) => `x${n}.${id}.${i}`), seats: s, sit: at, up: at + len, items, act: k === 2 ? 'talk' : /soup|pie|egg|toast|roll|break|porr|sand/.test(items) ? 'eat' : pick(['look', 'paper', 'phone', 'drink'], 'ac', n, id), from: e, to: pick(['L', 'R', e], 'to', n, id), note: dice('nn', n, id) < .16 ? '*' : '', ...o }); };
@@ -65,7 +112,12 @@ export function plan(n) {
   });
   P.boardAt ??= T(5.15);
   // ---- and everybody else ----
-  const speed = (id, v) => { const age = town.people[id]?.age ?? 24 + 50 * dice('age', id); return v.slow ? .5 : age < 14 ? 1.2 : age > 70 ? .76 : age > 58 ? .9 : 1.05 + .3 * dice('v', id); };
+  const speed = (id, v) => {
+    if (v.slow) return .5;
+    if (town.wasChild(today, id)) return 1.2;
+    const age = town.people[id]?.age ?? 24 + 50 * dice('age', id);
+    return age > 70 ? .76 : age > 58 ? .9 : 1.05 + .3 * dice('v', id);
+  };
   for (const v of visits) v.who.forEach((id, i) => { if (P.tracks.some((k) => k.id === id && !k.staff && k.a < v.sit && k.b > v.sit)) return; const s = v.seats[i], ln = (dice('ln', id, n) - .5) * .9 + i * .1, sp = Math.min(...v.who.map((x) => speed(x, v))), p1 = v.from === 'K' ? [...from('K')] : [...from(v.from ?? 'L', ln), ...into(s).slice(1)], late = i * 1500, w1 = walk(p1, 0, sp), a = v.sit + late - w1.b, p2q = into(s).reverse(), pays = !SEATS[s].out && i === 0 && !v.party && v.act !== 'nap' && !v.crown && !v.pest, segs = [{ ...w1, a, b: v.sit + late, coat: 1, bag: v.bag }]; let t = v.up + late;
     segs.push({ a: v.sit + late, b: t, do: 'sit', seat: s, act: v.act, served: v.served ?? v.sit + 3 * MIN, with: v.who.length > 1 || v.withs, i, crown: v.crown, slow: v.slow, sleep: v.act === 'nap' ? [v.sit + 9 * MIN + dice('zz', n) * 4 * MIN, v.up - 3 * MIN] : null, bag: v.bag });
     const home = v.to === 'K' ? [[5.1, AISLE], [5.5, -4.6], [6.4, -6.5]] : [DOOR_IN, ...from(v.to ?? 'L', -ln).reverse()]; if (pays) { const w2 = walk([p2q[0], p2q[1], [TILL[0] - .35, AISLE], TILL], t, sp); segs.push({ ...w2, coat: 1, bag: v.bag }); t = w2.b; segs.push({ a: t, b: t + 14e3, do: 'stand', at: TILL, face: 180, act: 'pay', coat: 1, bag: v.bag }); t += 14e3; segs.push({ ...walk([TILL, [4.6, AISLE], ...home], t, sp), coat: 1, bag: v.bag }); } else segs.push({ ...walk(SEATS[s].out ? [p2q[0], ...from(v.to ?? 'L', -ln).reverse().slice(1)] : [...p2q.slice(0, -2), ...home], t, sp), coat: 1, bag: v.bag }); P.tracks.push({ id, segs, a, b: segs.at(-1).b }); });
