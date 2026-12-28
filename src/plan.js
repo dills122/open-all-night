@@ -137,5 +137,7 @@ export function now(t) {
   return out;
 }
 export function segAt(track, t) { const s = track.segs; let lo = 0, hi = s.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (s[m].a <= t) lo = m; else hi = m - 1; } return lo; }
+/** Metres between footfalls, shared by the pose and the sound. */
+export const stepLength = (height, speed) => .72 * height * clamp(speed / 1.1, .6, 1.1);
 /** where along a walk: x, z, which way, how far gone */
 export function along(s, t) { let d = clamp((t - s.a) / 1e3 * s.v, 0, 1e9); const gone = d; for (let i = 1; i < s.path.length; i++) { const [x0, z0] = s.path[i - 1], [x1, z1] = s.path[i], l = Math.hypot(x1 - x0, z1 - z0); if (d <= l || i === s.path.length - 1) { const k = l ? Math.min(1, d / l) : 1; return { x: x0 + (x1 - x0) * k, z: z0 + (z1 - z0) * k, face: Math.atan2(x1 - x0, z1 - z0) * 180 / Math.PI, gone, i, k }; } d -= l; } }

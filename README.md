@@ -54,6 +54,8 @@ Then open http://localhost:5173. To get the whole thing as one HTML file you can
 | Today’s receipts | R |
 | What is this? | I |
 
+Press **M** to listen from across the road. The two sliders remember how much radio and street sound you like. The piano slows down at night. The voices behind the glass follow the number of people seated inside. Listen for [a customer at the door](http://localhost:5173/?town=Kittisea&at=2027-03-24T08:11:42Z) or [a bus going by](http://localhost:5173/?town=Kittisea&at=2027-03-24T08:24:30Z).
+
 To compare the brushwork on a moving scene, open [the local painting with the switch visible](http://localhost:5173/?compare). Choose **Midpoint** (1), **Layered** (2) or **Combined** (3). All three use the same town, clock and camera. The buttons fade away while you watch. The difference is clearest in daylight.
 
 Combined opens by default. Add `?compare` to show the switch, or start with `?compare&paint=midpoint` or `?compare&paint=layered`. The choice lasts for the current page and leaves saved towns alone.
@@ -87,8 +89,17 @@ When a young regular joins the evening staff, their earlier walks keep their chi
 | `src/place.js`, `src/folk.js`, `src/things.js` | The street, the people, and everything they pick up |
 | `src/radio.js` | A small composer: a set of chords, a two-bar idea, and somewhere to take it |
 | `src/sound.js` | The room behind the glass, and the harbor in front of it |
+| `src/street.js` | Footsteps, passing traffic and the number of diners in the room |
 
 `tools/still.mjs` takes a picture of any moment. `tools/flicker.mjs` looks for anything that flashes, and `tools/start.mjs` does the same for the first few seconds after the page opens. `tools/listen.mjs` records any moment to a sound file. `tools/towns.mjs` runs a few hundred towns to see whose first year is the liveliest.
+
+With Playwright and Chromium installed, run `node tools/listen.mjs --check` for offline checks of the radio, street, silence and headroom. To hear the same 16 seconds with and without music, run the following command. The `scene` option follows the actual café door and fireworks. The two `mix` values are music and effects, each from 0 to 1.
+
+```bash
+node tools/listen.mjs /tmp/cafe 16 \
+  'walk=2027-03-24T08:11:44Z{"scene":true}' \
+  'street=2027-03-24T08:11:44Z{"scene":true,"mix":[0,0.7]}'
+```
 
 After `npm run build`, run `node tools/paint-check.mjs` with Playwright and its Chromium browser installed. For a shared install, set `PLAYWRIGHT_PATH` to the absolute path of the Playwright package. Pass an older `index.html` as the first argument to compare a previous build.
 
