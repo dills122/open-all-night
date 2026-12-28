@@ -11,13 +11,19 @@ const browser = await chromium.launch({ args: process.platform === 'darwin'
 
 // Reproject the two neighbouring frames onto the middle one. Counting changes
 // at a fixed screen pixel would also count a perfectly steady moving edge.
-function measure({ time, zoom, dx = 0, dz = 0, tick = 0, frames, w = 960, h = 480 }) {
-  const { view, at } = window.CAFE, gl = view.gl.getContext();
+function measure({ time, zoom, dx = 0, dz = 0, tick = 0, light: lighting, frames, w = 960, h = 480 }) {
+  const { view, at, U } = window.CAFE, gl = view.gl.getContext();
   view.size(w, h, 1, .75);
   const rgba = new Uint8Array(w * h * 4);
   function draw(i) {
     view.look(1.09 + dx * i, .433, zoom + dz * i);
-    at(Date.parse(time) + tick * i);
+    // Frozen guests, reflections and camera. Only the sun or clouds move.
+    at(Date.parse(time) + tick * i, lighting === 'cloud' ? { cloud: .32 + .011*i } : {});
+    if (lighting === 'sun') {
+      const direction = U.uSunDir.value;
+      direction.x += .00016*i;
+      direction.normalize();
+    }
     view.draw();
     gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
     if (gl.getError() !== gl.NO_ERROR) throw Error('WebGL read failed');
@@ -63,8 +69,12 @@ try {
   await page.goto(url.href);
   await page.waitForFunction(() => window.CAFE, null, { timeout: 60000 });
   const time = '2027-06-18T13:22:10Z';
+  const breakfast = '2027-03-24T08:11:51Z';
   const cases = {
     daylight: { time, zoom: 1, tick: 41, frames: 24 },
+    shadow: { time: breakfast, zoom: 1, light: 'sun', frames: 48 },
+    shadowClose: { time: breakfast, zoom: 2.15, light: 'sun', frames: 48 },
+    cloudCover: { time: breakfast, zoom: 1, light: 'cloud', frames: 48 },
     pan: { time, zoom: 1.75, dx: .0009, frames: 32 },
     zoom: { time, zoom: 1.28, dz: .019, frames: 25 },
     portrait: { time, zoom: 1.02, dz: .008, frames: 24, w: 390, h: 780 },
@@ -74,7 +84,8 @@ try {
     const ppm = await page.evaluate(measure, shot);
     console.log(name, ppm, 'flashes per million pixels per frame');
     // Allow for rasterizer differences. The camera tests keep time fixed.
-    if (ppm > (shot.tick ? 12 : 1200)) errors.push(name + ' flicker regression');
+    const limit = shot.light ? 5 : shot.tick ? 12 : 1200;
+    if (ppm > limit) errors.push(name + ' flicker regression');
   }
   assert.deepEqual(errors, []);
 } finally {
