@@ -4,6 +4,7 @@ import { weather } from './heavens.js';
 import { dice, pick, clamp, ramp } from './kit.js';
 import { SEATS } from './seats.js';
 import { DAY, H, MIN, START, dayOf, dateOf, special, ferry as sails, weekday } from './almanac.js';
+import { seatDay } from './seating.js';
 import { theTown } from './town.js';
 import { props } from './props.js';
 import { SCRIBBLE } from './words.js';
@@ -31,65 +32,23 @@ const cache = new Map();
 let owner, windowPlan;
 export const forgetPlans = () => { cache.clear(); windowPlan = null; };
 
-// Use the date on the receipt, never the clock at the time of a replay.
-const SECOND_SITTING = '2027-01-01';
-
-// A table can only become available just after a booking ends (or, for
-// an earlier visit, just before one starts). Keep the usual 3/4 minute buffers.
-function breakfastOffsets(busy, arrival, departure) {
-  const later = new Set([28]), earlier = new Set([-13]);
-  for (const bookings of Object.values(busy)) for (const [start, end] of bookings) {
-    const delay = Math.ceil((end + 3 * MIN - arrival) / MIN);
-    const early = Math.floor((start - 4 * MIN - departure) / MIN);
-    if (delay > 27 && delay <= 120) later.add(delay);
-    if (early < -12 && early >= -90) earlier.add(early);
-  }
-  // Prefer the next sitting. Only try an earlier breakfast if that fails.
-  return [...later].sort((a, b) => a - b).concat([...earlier].sort((a, b) => b - a)).map(m => m / 60);
-}
-
 export function plan(n) {
   if (owner !== theTown()) { forgetPlans(); owner = theTown(); }
   if (cache.has(n)) return cache.get(n); if (cache.size > 6) cache.delete(cache.keys().next().value);
-  const day0 = n * DAY, d = dateOf(n), w = weekday(n), town = theTown(), today = town.day(n), sp = special(n), md = d.slice(5), T = (h) => day0 + h * H, visits = [], busy = {}, P = { n, date: d, tracks: [], cups: [], roll: [], cars: [], ferry: [], cat: [] };
-  const free = (s, a, b) => !(busy[s] ?? []).some(([x, y]) => a < y && b > x), hold = (s, a, b) => (busy[s] ??= []).push([a, b]), PAIRS = [['w1a', 'w1b'], ['w2a', 'w2b'], ['w3a', 'w3b'], ['b1', 'b2'], ['s1', 's2'], ['s3', 's4']], ONES = ['s1', 's4', 'w3b', 'w1b', 's2', 's3', 'b2', 'w2a', 'w3a', 'w2b', 'w1a', 'b1'];
-  // ---- regulars first, most settled in their ways first of all; if a seat's taken they sit somewhere else, or wait a bit ----
-  for (const g of today.ghosts) { hold('w1a', T(5), T(11)); hold('w1b', T(5), T(11)); P.roll.push({ t: T(g.at), label: g.label, items: '', note: g.note }); }
-  function seat(v, offsets, retry = false) {
-    const fallback = v.who.length === 2 ? PAIRS : v.who.length === 1 ? ONES.map(s => [s]) : [];
-    const tries = [v.seats, ...(v.alt ?? []), ...fallback];
-    const assigned = Math.max(v.who.length, v.two ? 2 : 1);
-    for (const offset of offsets) {
-      const sit = T(v.at + offset), up = T(Math.min(v.at + offset + v.len, 28.6));
-      if (sit < T(5.2)) continue;
-      if (retry && visits.some(other => other.sit < up + 24 * MIN && other.up > sit - 24 * MIN &&
-        other.who.some(id => v.who.includes(id)))) continue;
-      const seats = tries.find(q => q.length >= (retry ? assigned : v.who.length) &&
-        q.every(s => free(s, sit - 3 * MIN, up + 4 * MIN)));
-      if (!seats) continue;
-      seats.forEach(s => hold(s, sit - 3 * MIN, up + 4 * MIN));
-      const e = v.ferry ? 'H' : pick(['L', 'R'], 'home', v.who[0]);
-      visits.push({ ...v, seats: seats.slice(0, assigned), sit, up, from: e, to: e, bag: v.ferry });
-      return true;
-    }
-    return false;
-  }
-  // Finish the original pass first so a retry never moves another regular.
-  const waiting = [];
-  for (const v of today.visits) {
-    if (!seat(v, v.exact ? [0, .06] : [0, .2, -.2, .45])) waiting.push(v);
-  }
-  for (const v of waiting) {
-    if (d >= SECOND_SITTING && v.at >= 7 && v.at < 8 && !v.exact && !v.ferry && !v.party && v.who.length <= 2) {
-      if (seat(v, breakfastOffsets(busy, T(v.at), T(v.at + v.len)), true)) continue;
-    }
-    (P.missed ??= []).push(v.label);
-  }
-  const out = props(T(12)).tables, xmas = md === '12-25', dark = sp.cut; let id = 0;
-  const seatFor = (k, a, b, hr) => { const open = (l) => l.filter((s) => free(s, a - 3 * MIN, b + 4 * MIN)), W = weather(a), pairs = [['w2a', 'w2b'], ['w3a', 'w3b'], ['w1a', 'w1b'], ['b1', 'b2'], ...(out && W.rain < .1 && hr > 9 && hr < 20.5 ? [['o1a', 'o1b'], ['o2a', 'o2b'], ['o1a', 'o1b']] : [])]; if (k === 2) { const c = pairs.filter((p) => open(p).length === 2); return c.length ? pick(c, 'sp', n, id) : null; } const one = open(['s1', 's2', 's3', 's4', 's1', 's4', 'w2a', 'w3b', 'w1b', 'b2', ...(out && W.rain < .1 && hr > 9 && hr < 20.5 ? ['o1b', 'o2a', 'o2b'] : [])]); return one.length ? [pick(one, 'so', n, id)] : null; };
-  const stranger = (at, len, k, o = {}) => { const hr = (at - day0) / H, s = seatFor(k, at, at + len, hr); id++; if (!s) return; s.forEach((q) => hold(q, at - 3 * MIN, at + len + 4 * MIN)); const items = k === 2 ? both(pick(meal(hr), 'm1', n, id), pick(meal(hr), 'm2', n, id)) : pick(meal(hr), 'm1', n, id), e = pick(['L', 'R', 'L', 'R', 'H'], 'fr', n, id); visits.push({ who: s.map((_, i) => `x${n}.${id}.${i}`), seats: s, sit: at, up: at + len, items, act: k === 2 ? 'talk' : /soup|pie|egg|toast|roll|break|porr|sand/.test(items) ? 'eat' : pick(['look', 'paper', 'phone', 'drink'], 'ac', n, id), from: e, to: pick(['L', 'R', e], 'to', n, id), note: dice('nn', n, id) < .16 ? '*' : '', ...o }); };
+  const day0 = n * DAY, d = dateOf(n), w = weekday(n), town = theTown(), today = town.day(n), sp = special(n), md = d.slice(5), T = (h) => day0 + h * H, P = { n, date: d, tracks: [], cups: [], roll: [], cars: [], ferry: [], cat: [] };
+  for (const g of today.ghosts) P.roll.push({ t: T(g.at), label: g.label, items: '', note: g.note });
+  // An arrival's number determines its seats, order and identity, even if it can't get in.
+  const arrivals = [], xmas = md === '12-25', dark = sp.cut;
+  const stranger = (at, len, k, o = {}) => arrivals.push({ at, len, k, o });
   if (!xmas) for (let q = 5 * 4; q < 28.2 * 4; q++) { const hr = q / 4, r = RATE[Math.floor(hr) % 24] / 4 * (w === 6 ? 1.25 : w === 0 ? .9 : 1) * (sp.regatta ? 2.2 : 1) * (dark && T(hr) > dark.a ? 4 : 1); for (let i = 0; i < 4; i++) if (dice('st', n, q, i) < r / 4) { const at = T(hr + dice('sa', n, q, i) * .25), len = (hr > 22 || hr < 5.5 ? 14 + 30 * dice('sl', n, q, i) : 12 + 26 * dice('sl', n, q, i)) * MIN; const end = Math.min(at + len, dark && at > dark.a - 6e5 ? T(28.6) : at + len, T(28.45)); if (end - at > 8 * MIN && !(at > T(28))) stranger(at, end - at, dice('sk', n, q, i) < .34 ? 2 : 1); } }
   if (sails(n) && !xmas) for (const [h, k] of [[14.8, 3], [26.82, 4]]) for (let i = 0; i < k + Math.floor(dice('fx', n, h) * 3); i++) stranger(T(h + i * .035 + dice('fy', n, h, i) * .05), (16 + dice('fz', n, h, i) * 26) * MIN, dice('fq', n, h, i) < .35 ? 2 : 1, { from: 'H', bag: 1 });
+  const { visits, seats, missed, free } = seatDay(n, today, arrivals, props(T(12)).tables);
+  if (missed.length) P.missed = missed;
+  for (const [index, s] of seats.entries()) {
+    if (!s) continue;
+    const { at, len, k, o } = arrivals[index], hr = (at - day0) / H, id = index + 1;
+    const items = k === 2 ? both(pick(meal(hr), 'm1', n, id), pick(meal(hr), 'm2', n, id)) : pick(meal(hr), 'm1', n, id), e = pick(['L', 'R', 'L', 'R', 'H'], 'fr', n, id); visits.push({ who: s.map((_, i) => `x${n}.${id}.${i}`), seats: s, sit: at, up: at + len, items, act: k === 2 ? 'talk' : /soup|pie|egg|toast|roll|break|porr|sand/.test(items) ? 'eat' : pick(['look', 'paper', 'phone', 'drink'], 'ac', n, id), from: e, to: pick(['L', 'R', e], 'to', n, id), note: dice('nn', n, id) < .16 ? '*' : '', ...o });
+  }
   visits.sort((a, b) => a.sit - b.sit);
   // ---- the staff ----
   const jobs = []; for (const v of visits) { if (v.pest || v.items == null) { if (v.note) P.roll.push({ t: v.sit + 2 * MIN, label: v.label, items: '', note: v.note }); if (v.items == null) { v.served = v.sit + 9 * MIN; v.seats.forEach((s) => P.cups.push({ seat: s, a: v.served, b: v.up + 20 * MIN, food: 1 })); } continue; } jobs.push({ due: v.sit + (v.party ? 3 : 35) * 1e3, v, k: 'serve' }); }

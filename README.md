@@ -60,7 +60,11 @@ There’s a back door for whoever’s looking after the place: add `#at=2027-06-
 
 [Living Timeline v0.3.0-alpha.3](https://github.com/dills122/living-timeline/releases/tag/v0.3.0-alpha.3) runs in the browser. `createHistory` advances the town one day at a time and saves a checkpoint in IndexedDB. `createWorld` works out which people and cups are in view at a given moment. If the story rules or saved data change incompatibly, bump `revision` in `src/town.js` so old saves are rebuilt from the seed.
 
-The café day starts at 5 a.m. From 1 January 2027, regulars who can’t get a seat in the 7 a.m. rush can come back for a second sitting. The café keeps everybody’s original bookings, then tries another time for those who missed out, before the walk-ins arrive. Earlier dates always use the original seating rules, even when a town is rebuilt from a link. Keep this date fixed when updating the planner.
+The café day starts at 5 a.m. Seating follows the date on the receipt, including when you rewind or rebuild a town from a shared link. Keep both dates fixed in `src/seating.js` so earlier mornings stay the same.
+
+- Through 31 December 2026, the café uses its original seating rules.
+- From 1 January 2027, regulars who miss out in the 7 a.m. rush can get a second sitting before walk-ins take the remaining chairs.
+- From 1 February 2027, the café also tries to fit in the breakfast walk-ins that the second sitting displaced. It keeps the first round of regular bookings fixed. It can move second sittings and change walk-ins’ chairs before 11 a.m., but only if everyone who already had a seat still gets in and at least one more party fits. Otherwise it keeps the January plan.
 
 When a young regular joins the evening staff, their earlier walks keep their childhood pace. The café remembers which visitors were children for each day in memory and uses the shift records and story log to recover that information from existing saves.
 

@@ -9,7 +9,7 @@ function eelby() {
   return theTown('Eelby', '0-aaaaa')
 }
 
-test('a missed couple gets a second sitting without changing their story or the other regulars', () => {
+test('the breakfast hybrid makes room for a walk-in and keeps the couple and first bookings', () => {
   const town = eelby()
   const n = town.opened + 873
   const day = town.day(n)
@@ -19,12 +19,20 @@ test('a missed couple gets a second sitting without changing their story or the 
   assert.equal(p.missed, undefined)
   const couple = p.visits.find(v => v.label === 'Queenie & Norman')
   assert.equal(couple.sit, n * DAY + (couple.at + 55 / 60) * H)
-  assert.deepEqual(couple.seats, ['w2a', 'w2b'])
+  assert.deepEqual(couple.seats, ['w1a', 'w1b'])
   assert.ok(couple.served < couple.up)
   assert.ok(p.roll.some(r => r.label === couple.label))
   const usual = p.visits.find(v => v.label === 'Tilda & Sid')
   assert.deepEqual(usual.seats, ['w3a', 'w3b'])
   assert.equal(usual.sit, n * DAY + usual.at * H)
+  const walkIns = p.visits.filter(v => v.who[0].startsWith('x'))
+  assert.equal(walkIns.length, 83)
+  const extra = walkIns.find(v => v.who[0] === `x${n}.11.0`)
+  assert.deepEqual(extra.seats, ['s2'])
+  assert.equal(extra.items, '2 eggs, 1 tea')
+  assert.ok(extra.served < extra.up)
+  forgetPlans()
+  assert.deepEqual(plan(n), p)
   assert.deepEqual(town.day(n), story)
 })
 
