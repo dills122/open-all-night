@@ -8,17 +8,27 @@ function brushes() { const N = 128, c = document.createElement('canvas'); c.widt
 const TONE = /* glsl */`vec3 tone(vec3 c){c=1.-exp(-max(c,0.)*1.32);float l=dot(c,vec3(.3,.55,.15));c=mix(vec3(l),c,1.14);return pow(clamp(c,0.,1.),vec3(.4545));}`;
 export class Painter {
   constructor(gl, { msaa = 4, finest = 3 } = {}) {
-    this.gl = gl; const half = gl.extensions.has('EXT_color_buffer_float') || gl.extensions.has('EXT_color_buffer_half_float'), type = half ? T.HalfFloatType : T.UnsignedByteType; this.finest = finest; this.layered = true;
+    this.gl = gl; const half = gl.extensions.has('EXT_color_buffer_float') || gl.extensions.has('EXT_color_buffer_half_float'), type = half ? T.HalfFloatType : T.UnsignedByteType; this.finest = finest; this.finish = 'layered';
     const rt = (o) => new T.WebGLRenderTarget(4, 4, { type, depthBuffer: false, ...o });
     this.scene = rt({ depthBuffer: true, samples: msaa, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter }); this.ten = [rt(), rt()]; this.out = new T.WebGLRenderTarget(4, 4, { depthBuffer: false }); this.brush = brushes();
     const u = this.u = { uScene: { value: this.scene.texture }, uTen: { value: this.ten[0].texture }, uBrush: { value: this.brush }, uView: { value: new T.Vector4(0, 0, 1, 1) }, uPx: { value: new T.Vector2() }, uSrc: { value: null }, uDir: { value: new T.Vector2() }, uTexel: { value: new T.Vector2() }, uOut: { value: this.out.texture }, uShop: { value: new T.Vector4() }, uNight: { value: 0 }, uLayered: { value: true } };
     u.uPrevious = { value: null };
     u.uPrevView = { value: new T.Vector4() };
     u.uReuse = { value: false };
+    u.uCombined = { value: false };
+    u.uPeople = { value: this.ten[1].texture };
     this.pTen = pass(TONE + /* glsl */`uniform sampler2D uScene;uniform vec2 uTexel;float L(vec2 o,float l){return dot(tone(textureLod(uScene,vUv+o*uTexel,l).rgb),vec3(.3,.55,.15));}
 void main(){float a=L(vec2(-1,-1),0.),b=L(vec2(0,-1),0.),c=L(vec2(1,-1),0.),d=L(vec2(-1,0),0.),e=L(vec2(0),0.),f=L(vec2(1,0),0.),g=L(vec2(-1,1),0.),h=L(vec2(0,1),0.),i=L(vec2(1,1),0.);vec2 s=vec2(c+2.*f+i-a-2.*d-g,g+2.*h+i-a-2.*b-c)*.25;float far=L(vec2(0.),3.5);gl_FragColor=vec4(s.x*s.x,s.y*s.y,s.x*s.y,clamp(length(s)*1.7+abs(e-far)*.9,0.,1.));}`, u);
     this.pBlur = pass(/* glsl */`uniform sampler2D uSrc;uniform vec2 uDir;void main(){vec4 s=texture2D(uSrc,vUv)*.2;s+=(texture2D(uSrc,vUv+uDir)+texture2D(uSrc,vUv-uDir))*.17;s+=(texture2D(uSrc,vUv+uDir*2.)+texture2D(uSrc,vUv-uDir*2.))*.12;s+=(texture2D(uSrc,vUv+uDir*3.)+texture2D(uSrc,vUv-uDir*3.))*.075;s+=(texture2D(uSrc,vUv+uDir*4.)+texture2D(uSrc,vUv-uDir*4.))*.035;gl_FragColor=s;}`, u);
-    this.pUnder = pass(TONE + 'uniform sampler2D uScene;void main(){gl_FragColor=vec4(tone(textureLod(uScene,vUv,3.5).rgb),1.);}', u);
+    // Store the soft motion mask in the unused alpha of the painting. It
+    // travels with that frame even when the next frame pans or zooms.
+    this.pUnder = pass(TONE + /* glsl */`
+uniform sampler2D uScene, uPeople;
+uniform bool uCombined;
+void main(){
+  float person = uCombined ? texture2D(uPeople,vUv).r : 0.;
+  gl_FragColor=vec4(tone(textureLod(uScene,vUv,3.5).rgb),person);
+}`, u);
     // Ease the paint a little in daylight, concentrated behind the glass.
     // Preserve the broad strokes outside and let the night scene keep its paint.
     this.pFinal = pass(TONE + /* glsl */`
@@ -28,30 +38,34 @@ uniform bool uReuse;
 uniform vec2 uPx;
 uniform vec4 uView, uShop;
 uniform float uNight;
-uniform bool uLayered;
+uniform bool uLayered, uCombined;
 float L(vec2 o){return dot(texture2D(uOut,vUv+o/uPx).rgb,vec3(.33));}
 float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 void main(){
-  vec3 c = texture2D(uOut,vUv).rgb;
+  vec4 current = texture2D(uOut,vUv);
+  vec3 c = current.rgb;
   vec2 p = uView.xy + vUv*uView.zw;
   float paintLight = dot(c,vec3(.33));
   vec2 border = min(p-uShop.xy,uShop.zw-p);
   float shop = smoothstep(-.09,.025,min(border.x,border.y));
   float daylight = 1. - uNight;
   vec3 pigment = tone(textureLod(uScene,vUv,.22).rgb);
-  c = mix(c,pigment,daylight*(uLayered ? .02+.22*shop : .01+.11*shop));
+  float person = smoothstep(.45,1.,current.a);
+  float clarity = uLayered ? 1. : (uCombined ? mix(.32,1.,person) : 0.);
+  c = mix(c,pigment,daylight*(1.+clarity)*(.01+.11*shop));
   // Filter pinpricks relative to adjacent brush marks, so a single hot
   // sample cannot dominate the relief. This also keeps night fully painted.
   float left=L(vec2(-1.,0.)), right=L(vec2(1.,0.));
   float down=L(vec2(0.,-1.)), up=L(vec2(0.,1.));
   float spike=dot(c,vec3(.33))-.25*(left+right+up+down);
-  c-=(.52+(uLayered ? .04 : .18)*daylight)*spike*smoothstep(.035,.16,abs(spike));
+  c-=(.52+mix(.18,.04,clarity)*daylight)*spike*smoothstep(.035,.16,abs(spike));
   // Reproject the last unfiltered painting, before steam, snow and halos.
   // Only ease light changes near the current range of painted values.
   if (uReuse) {
     vec2 old = (p-uPrevView.xy)/uPrevView.zw;
     if (all(greaterThanEqual(old,vec2(0.))) && all(lessThanEqual(old,vec2(1.)))) {
-      float prior = dot(texture2D(uPrevious,old).rgb,vec3(.33));
+      vec4 history = texture2D(uPrevious,old);
+      float prior = dot(history.rgb,vec3(.33));
       float lo = min(paintLight,min(min(left,right),min(up,down)));
       float hi = max(paintLight,max(max(left,right),max(up,down)));
       float delta = clamp(prior,lo-.055,hi+.055)-paintLight;
@@ -59,6 +73,8 @@ void main(){
       // as a person passing in front of a bright window.
       float change = abs(prior-paintLight);
       float weight = smoothstep(.004,.035,change)*(1.-smoothstep(.24,.46,change));
+      // Cover the newly revealed pavement as well as the current figure.
+      weight *= 1.-smoothstep(.05,.64,max(current.a,history.a));
       c += delta*.48*daylight*weight;
     }
   }
@@ -67,7 +83,8 @@ void main(){
   c+=em*.34*(.35+c);
 vec2 q=gl_FragCoord.xy;float wv=sin(q.x*1.57)*sin(q.y*1.57);c*=1.+wv*.012;vec2 k=vUv-.5;c*=1.-dot(k,k)*mix(.16,.34,uNight);c=mix(c,c*c*(3.-2.*c),.18);c=mix(c,vec3(dot(c,vec3(.3,.55,.15)))*vec3(.92,1.,1.1),.06*uNight);c+=(h(q)-.5)/255.;gl_FragColor=vec4(c,1.);}`, u);
     const g = new T.InstancedBufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute([-.5, -.5, 0, .5, -.5, 0, .5, .5, 0, -.5, .5, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); this.layers = [];
-    for (let i = 0; i < 5; i++) { const q = g.clone(), un = { ...u, uFade: { value: 1 }, uPaint: { value: 0 }, uCell: { value: 1 }, uGrid: { value: new T.Vector4() }, uLevel: { value: 0 }, uK: { value: 0 } }; const m = new T.Mesh(q, new T.ShaderMaterial({ glslVersion: T.GLSL3, uniforms: un, depthTest: false, depthWrite: false, transparent: true, blending: T.CustomBlending, blendSrc: T.SrcAlphaFactor, blendDst: T.OneMinusSrcAlphaFactor, vertexShader: /* glsl */`precision highp float;precision highp int;${TONE}
+    for (let i = 0; i < 5; i++) { const q = g.clone(), un = { ...u, uFade: { value: 1 }, uPaint: { value: 0 }, uCell: { value: 1 }, uGrid: { value: new T.Vector4() }, uLevel: { value: 0 }, uK: { value: 0 } }; const m = new T.Mesh(q, new T.ShaderMaterial({ glslVersion: T.GLSL3, uniforms: un, depthTest: false, depthWrite: false, transparent: true, blending: T.CustomBlending, blendSrc: T.SrcAlphaFactor, blendDst: T.OneMinusSrcAlphaFactor,
+      blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor, vertexShader: /* glsl */`precision highp float;precision highp int;${TONE}
 uniform sampler2D uScene,uTen;uniform vec4 uView,uGrid;uniform float uCell,uLevel,uK,uFade,uPaint;uniform vec2 uPx;out vec2 vB;out vec3 vC;out float vA;
 uniform float uNight;
 uniform bool uLayered;
@@ -142,11 +159,54 @@ void main(){
  o=vec4(vC*grain+ridge*.065,b.g*vA);
 }` })); m.frustumCulled = false; m.material.uniforms = un; this.layers.push({ m, un, g: q }); }
   }
+  // The tensor blur has finished with its scratch target. Reuse it for
+  // one soft, camera-aligned stamp per walker, including the stride. No
+  // silhouette or light is drawn into the picture by this pass.
+  maskWalkers(camera, bodies) {
+    const gl = this.gl;
+    gl.setRenderTarget(this.ten[1]);
+    gl.clear(true, false, false);
+    if (!camera || !bodies?.length) return;
+    if (!this.stamps || this.stamps.instanceMatrix.count < bodies.length) {
+      this.stamps?.dispose();
+      const mat = this.stamps?.material ?? new T.ShaderMaterial({
+        depthTest: false, depthWrite: false, transparent: true,
+        blending: T.CustomBlending, blendEquation: T.MaxEquation,
+        vertexShader: `varying vec2 p;
+          void main(){
+            p=position.xy;
+            vec4 center=modelViewMatrix*instanceMatrix[3];
+            center.xy+=p*vec2(instanceMatrix[0].x,instanceMatrix[1].y);
+            gl_Position=projectionMatrix*center;
+          }`,
+        fragmentShader: `varying vec2 p;
+          void main(){
+            vec2 d=vec2(p.x*(1.+.34*p.y),max(0.,abs(p.y)*2.-1.));
+            gl_FragColor=vec4(1.-smoothstep(.36,1.,length(d)));
+          }`
+      });
+      this.stamps = new T.InstancedMesh(quad, mat, Math.max(32, bodies.length * 2));
+      this.stamps.frustumCulled = false;
+      this.stamp = new T.Matrix4();
+    }
+    const mesh = this.stamps;
+    mesh.count = 0;
+    for (const b of bodies) {
+      if (b.seg.do !== 'walk' && !b.open) continue;
+      const height = b.head[1] - b.y + (b.hold.brolly ? .64 : .18);
+      const width = b.hold.brolly || b.hold.pram ? 1.35 : .69;
+      this.stamp.makeScale(width, height * .5 + .46, 1).setPosition(b.x, b.y + height * .5, b.z);
+      mesh.setMatrixAt(mesh.count++, this.stamp);
+    }
+    if (!mesh.count) return;
+    mesh.instanceMatrix.needsUpdate = true;
+    gl.render(mesh, camera);
+  }
   reset() { this.lastTime = null; }
   prepareHistory(view, seconds) {
     const { u } = this, prev = u.uView.value;
-    const active = !this.layered && u.uNight.value < 1;
-    const reuse = active && this.lastTime != null && seconds >= this.lastTime && seconds - this.lastTime < .2
+    const active = this.finish !== 'layered' && u.uNight.value < 1;
+    const reuse = active && this.finish === this.lastFinish && this.lastTime != null && seconds >= this.lastTime && seconds - this.lastTime < .2
       && Math.abs(view.h - prev.w) < .15 * prev.w
       && Math.abs(view.x - prev.x) < .25 * prev.z && Math.abs(view.y - prev.y) < .25 * prev.w;
     if (reuse) {
@@ -159,18 +219,21 @@ void main(){
     }
     u.uReuse.value = reuse;
     u.uPrevious.value = reuse ? this.previous.texture : null;
+    this.lastFinish = this.finish;
     this.lastTime = active ? seconds : null;
   }
   /** w, h: how many pixels to paint; k: how finely to look at the scene first */
   size(w, h, k = .75) { this.w = w; this.h = h; const sw = Math.round(w * k), sh = Math.round(h * k); this.scene.setSize(sw, sh); for (const t of this.ten) t.setSize(sw >> 1, sh >> 1); this.out.setSize(w, h); this.previous?.setSize(w, h); this.reset(); this.u.uPx.value.set(w, h); this.sw = sw; this.sh = sh; }
-  draw(view, to = null, seconds = 0) { const { gl, u } = this, go = (m, t) => { gl.setRenderTarget(t); gl.render(m, cam); }; gl.autoClear = false; this.prepareHistory(view, seconds); u.uView.value.set(view.x, view.y, view.w, view.h);
+  draw(view, to = null, seconds = 0, camera, bodies) { const { gl, u } = this, go = (m, t) => { gl.setRenderTarget(t); gl.render(m, cam); }; gl.autoClear = false; this.prepareHistory(view, seconds); u.uView.value.set(view.x, view.y, view.w, view.h);
     u.uTexel.value.set(1 / this.sw, 1 / this.sh); go(this.pTen, this.ten[0]); u.uSrc.value = this.ten[0].texture; u.uDir.value.set(2 / this.sw, 0); go(this.pBlur, this.ten[1]); u.uSrc.value = this.ten[1].texture; u.uDir.value.set(0, 2 / this.sh); go(this.pBlur, this.ten[0]);
+    u.uLayered.value = this.finish === 'layered';
+    u.uCombined.value = this.finish === 'combined' && u.uNight.value < 1;
+    if (u.uCombined.value) this.maskWalkers(camera, bodies);
     go(this.pUnder, this.out); const S0 = 1 / 30, z = Math.log2(1 / view.h); let k = Math.floor(z + .5); this.count = 0;
     // Keep transitions softer when the finest brush marks span only a
     // few pixels. The nominal grid keeps this independent of camera zoom.
     const finePx = this.h * S0 * 2 ** -this.finest;
-    u.uLayered.value = this.layered;
-    const paint = this.layered ? 0 : (1 - u.uNight.value) * (.12 + .88 * ramp(2.75, 5.75, finePx));
+    const paint = u.uLayered.value ? 0 : (1 - u.uNight.value) * (.12 + .88 * ramp(2.75, 5.75, finePx));
     for (const L of this.layers) {
       const lv = k - z;
       if (lv > this.finest + .3) break;
@@ -180,7 +243,9 @@ void main(){
       const ny = Math.ceil((view.y + view.h) / cell / 4 + .6) * 4 - y0;
       // Each canvas grid arrives and leaves at zero opacity during zoom.
       const fade = ramp(-.5, 0, lv) * ramp(this.finest + .3, this.finest - .2, lv);
-      L.un.uPaint.value = paint;
+      // Keep Midpoint's broad strokes and fade. Approach Layered's
+      // gentler response to light on the two finest grids.
+      L.un.uPaint.value = u.uCombined.value ? paint * (1 - .72 * ramp(.75, 2.65, lv)) : paint;
       L.un.uFade.value = fade + .85 * paint * fade * (1 - fade);
       L.un.uCell.value = cell;
       L.un.uGrid.value.set(x0, y0, nx, ny);

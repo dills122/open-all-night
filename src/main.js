@@ -12,7 +12,8 @@ const initialTown = theTown(town, seed);
 // The renderer plans tomorrow as well. Ignore later saves when the clock moves back.
 if (!still && !shift) await initialTown.load(dayOf(time()) + 1);
 let stage, view; try { await Promise.all(['700 40px Caveat', '400 20px VT323', '700 40px "Cormorant Garamond"', '500 20px "Cormorant Garamond"'].map((f) => document.fonts.load(f))); stage = new Stage(); view = new View(stage.place, $('cv'), { msaa: +(q.get('msaa') ?? 4) }); view.stage = stage; } catch (e) { $('sorry').hidden = false; throw e; }
-view.paint.layered = q.get('paint') !== 'midpoint';
+const finishes = ['midpoint', 'layered', 'combined'];
+if (finishes.includes(q.get('paint'))) view.paint.finish = q.get('paint');
 const at = (t, o = {}) => { stage.at(t, o); view.t = t / 1000; };
 if (still) { window.CAFE = { stage, view, U, at }; $('curtain').hidden = true; } else open();
 
@@ -63,22 +64,19 @@ function open() {
   // ---- when nobody's touching anything, there's only the painting ----
   let rest = 0; const wake = (ms = 6500) => { document.body.classList.remove('idle'); clearTimeout(rest); rest = setTimeout(() => { if ($('roll').hidden && $('card').hidden && !$('tag').matches(':hover') && !ears.matches(':hover') && !ears.querySelector(':focus-visible')) document.body.classList.add('idle'); else wake(); }, ms); };
   for (const e of ['pointermove', 'pointerdown', 'keydown', 'wheel', 'focusin']) addEventListener(e, () => wake(), { passive: true });
-  // Compare two finishes on the same running painting. Only the brush
-  // uniforms change, leaving the clock, camera and town untouched.
+  // Switch finishes without restarting the clock, camera or town.
   if (q.has('compare')) {
-    const midpoint = $('midpoint'), layered = $('layered');
-    const select = (useLayered) => {
-      view.paint.layered = useLayered;
-      midpoint.setAttribute('aria-pressed', !useLayered);
-      layered.setAttribute('aria-pressed', useLayered);
+    const select = (finish) => {
+      view.paint.finish = finish;
+      for (const name of finishes) $(name).setAttribute('aria-pressed', name === finish);
     };
-    midpoint.onclick = () => select(false);
-    layered.onclick = () => select(true);
-    select(view.paint.layered);
+    for (const name of finishes) $(name).onclick = () => select(name);
+    select(view.paint.finish);
     $('brushes').hidden = false;
     addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.altKey || e.metaKey || e.repeat || e.target.matches('input') || !$('card').hidden || !$('roll').hidden) return;
-      if (e.key === '1' || e.key === '2') select(e.key === '2');
+      const finish = finishes[Number(e.key) - 1];
+      if (finish) select(finish);
     });
   }
   // ---- looking closer ----

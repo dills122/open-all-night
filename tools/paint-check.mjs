@@ -69,7 +69,7 @@ function measure({ time, zoom, dx = 0, dz = 0, tick = 0, light: lighting, frames
 // Pre-filter history is valid for small continuous steps only. A camera
 // cut or a different world must start with a clean frame.
 function checkHistory(time) {
-  const { view, at } = window.CAFE, painter = view.paint;
+  const { view, at, setFinish } = window.CAFE, painter = view.paint;
   const render = (offset, x, zoom = 2) => {
     view.look(x, .45, zoom);
     at(time + offset);
@@ -77,10 +77,10 @@ function checkHistory(time) {
     return painter.u.uReuse.value;
   };
   const expect = (actual, expected, label) => {
-    if (actual !== expected) throw Error('Incorrect Midpoint history on ' + label);
+    if (actual !== expected) throw Error('Incorrect paint history on ' + label);
   };
   view.size(960, 480);
-  painter.layered = false;
+  setFinish('midpoint');
   expect(render(0, 1), false, 'first frame');
   expect(render(41, 1.001), true, 'pan');
   expect(render(82, 1.001, 2.02), true, 'zoom');
@@ -92,10 +92,56 @@ function checkHistory(time) {
   expect(render(205, 1.4), true, 'second portrait frame');
   painter.reset();
   expect(render(246, 1.4), false, 'town reset');
-  painter.layered = true;
+  setFinish('layered');
   expect(render(287, 1.4), false, 'Layered');
-  painter.layered = false;
+  setFinish('midpoint');
   expect(render(328, 1.4), false, 'return to Midpoint');
+  if ('finish' in painter) {
+    setFinish('combined');
+    expect(render(369, 1.4), false, 'Midpoint to Combined');
+    expect(render(410, 1.4), true, 'Combined');
+    setFinish('midpoint');
+    expect(render(451, 1.4), false, 'Combined to Midpoint');
+  }
+}
+
+// Render each instant twice, with and without the preceding frame. This
+// isolates light borrowed from the background from genuine walking motion.
+function walkerTrail(finish) {
+  const { view, stage, at, setFinish } = window.CAFE;
+  const gl = view.gl.getContext(), W = 1512, H = 734, w = 208, h = 310;
+  setFinish(finish);
+  view.size(W, H);
+  view.look(1.09, .397, 1.8);
+  const read = (x, y) => {
+    const data = new Uint8Array(w * h * 4);
+    gl.readPixels(x, y, w, h, gl.RGBA, gl.UNSIGNED_BYTE, data);
+    if (gl.getError() !== gl.NO_ERROR) throw Error('Walker read failed');
+    return data;
+  };
+  let bright = 0;
+  for (const dt of [650, 2680, 4700]) {
+    const t = Date.parse('2027-03-24T08:11:46Z') + dt;
+    view.paint.reset();
+    at(t - 42);
+    view.draw();
+    at(t);
+    view.draw();
+    if (!view.paint.u.uReuse.value) throw Error('Lost background smoothing');
+    const b = stage.bodies.find(b => b.z > 0 && b.seg.do === 'walk');
+    if (!b) throw Error('Missing breakfast walker');
+    const p = view.cam.position.clone().set(b.x, b.y + .82, b.z).project(view.cam);
+    const x = Math.round(((p.x + 1) * W - w) / 2), y = Math.round(((p.y + 1) * H - h) / 2);
+    const a = read(x, y);
+    view.paint.reset();
+    view.draw();
+    const clean = read(x, y);
+    for (let i = 0; i < a.length; i += 4) {
+      const delta = .25*(a[i]-clean[i]) + .6*(a[i+1]-clean[i+1]) + .15*(a[i+2]-clean[i+2]);
+      if (delta > 8) bright++;
+    }
+  }
+  return bright;
 }
 
 try {
@@ -117,36 +163,52 @@ try {
     portrait: { time, zoom: 1.02, dz: .008, frames: 24, w: 390, h: 780 },
     night: { time: '2027-06-01T22:15:00Z', zoom: 1.7, dx: .001, frames: 28 }
   };
-  const switchable = await page.evaluate(() => 'layered' in window.CAFE.view.paint);
+  const styles = await page.evaluate(() => {
+    const paint = window.CAFE.view.paint;
+    // Older builds exposed just a boolean in still mode.
+    window.CAFE.setFinish = name => {
+      if ('finish' in paint) paint.finish = name;
+      else paint.layered = name === 'layered';
+    };
+    return 'finish' in paint ? ['midpoint', 'layered', 'combined']
+      : 'layered' in paint ? ['midpoint', 'layered'] : ['baseline'];
+  });
+  const switchable = styles.length > 1;
   const temporal = await page.evaluate(() => 'uReuse' in window.CAFE.view.paint.u);
   if (temporal) await page.evaluate(checkHistory, Date.parse(time));
   if (switchable) {
-    // The two finishes must actually differ, then reproduce the same frame
+    // The finishes must actually differ, then reproduce the same frame
     // when we return to the first one without advancing the simulation.
-    const [different, restored] = await page.evaluate(t => {
-      const { view, at } = window.CAFE;
+    const [different, restored] = await page.evaluate(({ t, styles }) => {
+      const { view, at, setFinish } = window.CAFE;
       view.size(960, 480, 1, .75);
       at(Date.parse(t));
-      const draw = layered => {
-        view.paint.layered = layered;
+      const draw = finish => {
+        setFinish(finish);
         view.draw();
         return view.gl.domElement.toDataURL();
       };
-      const before = draw(false);
-      return [draw(true) !== before, draw(false) === before];
-    }, breakfast);
+      const images = styles.map(draw);
+      return [new Set(images).size === styles.length, draw(styles[0]) === images[0]];
+    }, { t: breakfast, styles });
     assert.ok(different && restored, 'Brushwork must change and switch back cleanly');
   }
-  for (const style of switchable ? ['midpoint', 'layered'] : ['baseline']) {
-    if (switchable) await page.evaluate(layered => { window.CAFE.view.paint.layered = layered; }, style === 'layered');
+  if (styles.includes('combined')) {
+    const before = await page.evaluate(walkerTrail, 'midpoint');
+    const after = await page.evaluate(walkerTrail, 'combined');
+    console.log('Bright walker trail pixels, Midpoint', before, 'Combined', after);
+    assert.ok(before > 0 && after < before * .15, 'Walker left a bright trail');
+  }
+  for (const style of styles) {
+    if (switchable) await page.evaluate(name => window.CAFE.setFinish(name), style);
     for (const [name, shot] of Object.entries(cases)) {
       const { total, bright } = await page.evaluate(measure, shot);
       console.log(style, name, total, 'flashes per million pixels per frame,', bright, 'bright');
       // Allow for rasterizer differences. The camera tests keep time fixed.
       const limit = shot.light ? 5 : shot.tick ? 12 : 1200;
       if (total > limit) errors.push(style + ' ' + name + ' flicker regression');
-      if (temporal && style === 'midpoint' && ['pan', 'zoom', 'portrait'].includes(name) && bright > 150) {
-        errors.push('Midpoint ' + name + ' highlight regression');
+      if (temporal && style !== 'layered' && ['pan', 'zoom', 'portrait'].includes(name) && bright > 150) {
+        errors.push(style + ' ' + name + ' highlight regression');
       }
     }
   }
@@ -167,6 +229,12 @@ try {
     await page.keyboard.press('1');
     await page.waitForFunction(() => !window.CAFE.view.paint.u.uLayered.value);
     assert.equal(await page.getAttribute('#midpoint', 'aria-pressed'), 'true');
+    if (styles.includes('combined')) {
+      await page.keyboard.press('3');
+      await page.waitForFunction(() => window.CAFE.view.paint.u.uCombined.value);
+      assert.equal(await page.getAttribute('#combined', 'aria-pressed'), 'true');
+      assert.equal(await page.getAttribute('#midpoint', 'aria-pressed'), 'false');
+    }
     assert.ok(await page.evaluate(s => window.CAFE.stage === s, stage));
     assert.ok(await page.evaluate(() => window.CAFE.time()) > start);
   }
