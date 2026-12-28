@@ -1,7 +1,7 @@
 // Bodies, and what they do with them. Every pose depends only on the time, so everybody watching sees the same yawn.
 import { clamp, mix, ramp, dice, drift } from './kit.js';
 import { SEATS } from './seats.js';
-import { segAt, along } from './plan.js';
+import { segAt, along, stepLength } from './plan.js';
 import { looks } from './looks.js';
 import { FLOOR, TABLE_Y, COUNTER_Y } from './place.js';
 const D2R = Math.PI / 180, sin = Math.sin, cos = Math.cos, abs = Math.abs;
@@ -61,7 +61,7 @@ const D = 1000;
 function raw(k, i, t, env) {
   const s = k.segs[i], L = looks(k.id, t), hold = {}, sec = (t % 864e5) / D;
   if (s.do === 'walk') {
-    const u = along(s, clamp(t, s.a, s.b)), a = along(s, Math.max(s.a, t - 300)), b = along(s, Math.min(s.b, t + 300)), dx = b.x - a.x, dz = b.z - a.z, f = Math.hypot(dx, dz) > .02 ? Math.atan2(dx, dz) / D2R : u.face, w = clamp((s.b - s.a) / 1000) * clamp(s.v / 1.1, .55, 1.15), ph = u.gone / (.72 * L.h * clamp(s.v / 1.1, .6, 1.1)) * Math.PI, p = [...REST], st = .27 * w; p[0] += .022 * abs(cos(ph)) - .03; p[1] = .05 + .03 * w; p[2] = .1 * sin(ph) * w; p[5] = .03; set(p, 13, .085, Math.max(0, cos(ph)) * .1 * w, sin(ph) * st); set(p, 16, -.085, Math.max(0, -cos(ph)) * .1 * w, -sin(ph) * st); set(p, 7, .24, .84, .05 - sin(ph) * .22 * w); set(p, 10, -.24, .84, .05 + sin(ph) * .22 * w); p[4] = .35 * drift(sec / 3, k.id);
+    const u = along(s, clamp(t, s.a, s.b)), a = along(s, Math.max(s.a, t - 300)), b = along(s, Math.min(s.b, t + 300)), dx = b.x - a.x, dz = b.z - a.z, f = Math.hypot(dx, dz) > .02 ? Math.atan2(dx, dz) / D2R : u.face, w = clamp((s.b - s.a) / 1000) * clamp(s.v / 1.1, .55, 1.15), ph = u.gone / stepLength(L.h, s.v) * Math.PI, p = [...REST], st = .27 * w; p[0] += .022 * abs(cos(ph)) - .03; p[1] = .05 + .03 * w; p[2] = .1 * sin(ph) * w; p[5] = .03; set(p, 13, .085, Math.max(0, cos(ph)) * .1 * w, sin(ph) * st); set(p, 16, -.085, Math.max(0, -cos(ph)) * .1 * w, -sin(ph) * st); set(p, 7, .24, .84, .05 - sin(ph) * .22 * w); set(p, 10, -.24, .84, .05 + sin(ph) * .22 * w); p[4] = .35 * drift(sec / 3, k.id);
     if (s.act === 'carry') { set(p, 7, .13, 1.0, .33); set(p, 10, -.13, 1.0, .33); hold.tray = 1; } const x = (a.x + b.x) / 2 * .6 + u.x * .4, z = (a.z + b.z) / 2 * .6 + u.z * .4, open = z > .15; if (open && env.rain > .1 && !(env.awning && z < 2.2 && x > -4.4 && x < 7) && !L.kid) { set(p, 10, -.16, 1.18, .2); hold.brolly = 1; } if (s.bag && !hold.tray) { set(p, 7, .25, .62, .03 - sin(ph) * .05); hold.bag = 1; } if (s.pram && open) { set(p, 7, .17, .98, .4); set(p, 10, -.17, .98, .4); hold.pram = 1; } if (s.dog && open) { set(p, 7, .2, .8, .24); hold.dog = ph; } return { x, z, y: z > 2.98 ? 0 : z < -.1 && z > -7 && x > -4.2 ? FLOOR : .13, face: f, p, L, hold, open };
   }
   if (s.do === 'sit') { const q = SEATS[s.seat], y0 = q.out ? .13 : FLOOR, seat = q.stool ? .77 : .48, us = Math.atan2(-1.6 - q.at[0], 19.5 - q.at[1]) / D2R, rel = ((us - q.face + 540) % 360 - 180) * D2R, c = { id: k.id, seat: seat - (L.kid && !q.stool ? -.06 : 0), ty: (q.stool ? COUNTER_Y : TABLE_Y) - FLOOR, stool: q.stool, toUs: rel, cup: t > s.served, with: s.with, i: s.i, table: s.seat.slice(0, 2) + Math.floor(s.a / 6e5), sleep: s.sleep?.map((x) => (x % 864e5) / D) }; const p = sitting(s.act, sec, c, hold); hold.crown = s.crown; hold.sit = s.seat; hold.served = c.cup; return { x: q.at[0], z: q.at[1], y: y0, face: q.face, p, L, hold, open: q.out }; }
