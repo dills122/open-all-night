@@ -12,6 +12,7 @@ const initialTown = theTown(town, seed);
 // The renderer plans tomorrow as well. Ignore later saves when the clock moves back.
 if (!still && !shift) await initialTown.load(dayOf(time()) + 1);
 let stage, view; try { await Promise.all(['700 40px Caveat', '400 20px VT323', '700 40px "Cormorant Garamond"', '500 20px "Cormorant Garamond"'].map((f) => document.fonts.load(f))); stage = new Stage(); view = new View(stage.place, $('cv'), { msaa: +(q.get('msaa') ?? 4) }); view.stage = stage; } catch (e) { $('sorry').hidden = false; throw e; }
+view.paint.layered = q.get('paint') === 'layered';
 const at = (t, o = {}) => { stage.at(t, o); view.t = (t / 1000) % 86400; };
 if (still) { window.CAFE = { stage, view, U, at }; $('curtain').hidden = true; } else open();
 
@@ -62,6 +63,24 @@ function open() {
   // ---- when nobody's touching anything, there's only the painting ----
   let rest = 0; const wake = (ms = 6500) => { document.body.classList.remove('idle'); clearTimeout(rest); rest = setTimeout(() => { if ($('roll').hidden && $('card').hidden && !$('tag').matches(':hover') && !ears.matches(':hover') && !ears.querySelector(':focus-visible')) document.body.classList.add('idle'); else wake(); }, ms); };
   for (const e of ['pointermove', 'pointerdown', 'keydown', 'wheel', 'focusin']) addEventListener(e, () => wake(), { passive: true });
+  // Compare two finishes on the same running painting. Only the brush
+  // uniforms change, leaving the clock, camera and town untouched.
+  if (q.has('compare')) {
+    const midpoint = $('midpoint'), layered = $('layered');
+    const select = (useLayered) => {
+      view.paint.layered = useLayered;
+      midpoint.setAttribute('aria-pressed', !useLayered);
+      layered.setAttribute('aria-pressed', useLayered);
+    };
+    midpoint.onclick = () => select(false);
+    layered.onclick = () => select(true);
+    select(view.paint.layered);
+    $('brushes').hidden = false;
+    addEventListener('keydown', (e) => {
+      if (e.ctrlKey || e.altKey || e.metaKey || e.repeat || e.target.matches('input') || !$('card').hidden || !$('roll').hidden) return;
+      if (e.key === '1' || e.key === '2') select(e.key === '2');
+    });
+  }
   // ---- looking closer ----
   const cv = $('cv'), hands = new Map(); let pinch = 0, moved = 0, tap = 0; const spot = (x, y, r = view.frame(want)) => [r.x + x / innerWidth * r.w, r.y + (1 - y / innerHeight) * r.h], zoom = (k, x = innerWidth / 2, y = innerHeight / 2) => { const a = spot(x, y); want.z = clamp(want.z * k, 1, 6); const r = view.frame(want), b = [r.x + x / innerWidth * r.w, r.y + (1 - y / innerHeight) * r.h]; Object.assign(want, view.fit(want.x + a[0] - b[0], want.y + a[1] - b[1], want.z)); }, drag = (dx, dy) => { const r = view.frame(want); Object.assign(want, view.fit(want.x - dx / innerWidth * r.w, want.y + dy / innerHeight * r.h, want.z)); };
   cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture(e.pointerId); hands.set(e.pointerId, [e.clientX, e.clientY]); pinch = 0; if (hands.size === 1) moved = 0; cv.classList.add('held'); });

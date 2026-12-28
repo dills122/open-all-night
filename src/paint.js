@@ -8,10 +8,10 @@ function brushes() { const N = 128, c = document.createElement('canvas'); c.widt
 const TONE = /* glsl */`vec3 tone(vec3 c){c=1.-exp(-max(c,0.)*1.32);float l=dot(c,vec3(.3,.55,.15));c=mix(vec3(l),c,1.14);return pow(clamp(c,0.,1.),vec3(.4545));}`;
 export class Painter {
   constructor(gl, { msaa = 4, finest = 3 } = {}) {
-    this.gl = gl; const half = gl.extensions.has('EXT_color_buffer_float') || gl.extensions.has('EXT_color_buffer_half_float'), type = half ? T.HalfFloatType : T.UnsignedByteType; this.finest = finest;
+    this.gl = gl; const half = gl.extensions.has('EXT_color_buffer_float') || gl.extensions.has('EXT_color_buffer_half_float'), type = half ? T.HalfFloatType : T.UnsignedByteType; this.finest = finest; this.layered = false;
     const rt = (o) => new T.WebGLRenderTarget(4, 4, { type, depthBuffer: false, ...o });
     this.scene = rt({ depthBuffer: true, samples: msaa, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter }); this.ten = [rt(), rt()]; this.out = new T.WebGLRenderTarget(4, 4, { depthBuffer: false }); this.brush = brushes();
-    const u = this.u = { uScene: { value: this.scene.texture }, uTen: { value: this.ten[0].texture }, uBrush: { value: this.brush }, uView: { value: new T.Vector4(0, 0, 1, 1) }, uPx: { value: new T.Vector2() }, uSrc: { value: null }, uDir: { value: new T.Vector2() }, uTexel: { value: new T.Vector2() }, uOut: { value: this.out.texture }, uShop: { value: new T.Vector4() }, uNight: { value: 0 } };
+    const u = this.u = { uScene: { value: this.scene.texture }, uTen: { value: this.ten[0].texture }, uBrush: { value: this.brush }, uView: { value: new T.Vector4(0, 0, 1, 1) }, uPx: { value: new T.Vector2() }, uSrc: { value: null }, uDir: { value: new T.Vector2() }, uTexel: { value: new T.Vector2() }, uOut: { value: this.out.texture }, uShop: { value: new T.Vector4() }, uNight: { value: 0 }, uLayered: { value: false } };
     this.pTen = pass(TONE + /* glsl */`uniform sampler2D uScene;uniform vec2 uTexel;float L(vec2 o,float l){return dot(tone(textureLod(uScene,vUv+o*uTexel,l).rgb),vec3(.3,.55,.15));}
 void main(){float a=L(vec2(-1,-1),0.),b=L(vec2(0,-1),0.),c=L(vec2(1,-1),0.),d=L(vec2(-1,0),0.),e=L(vec2(0),0.),f=L(vec2(1,0),0.),g=L(vec2(-1,1),0.),h=L(vec2(0,1),0.),i=L(vec2(1,1),0.);vec2 s=vec2(c+2.*f+i-a-2.*d-g,g+2.*h+i-a-2.*b-c)*.25;float far=L(vec2(0.),3.5);gl_FragColor=vec4(s.x*s.x,s.y*s.y,s.x*s.y,clamp(length(s)*1.7+abs(e-far)*.9,0.,1.));}`, u);
     this.pBlur = pass(/* glsl */`uniform sampler2D uSrc;uniform vec2 uDir;void main(){vec4 s=texture2D(uSrc,vUv)*.2;s+=(texture2D(uSrc,vUv+uDir)+texture2D(uSrc,vUv-uDir))*.17;s+=(texture2D(uSrc,vUv+uDir*2.)+texture2D(uSrc,vUv-uDir*2.))*.12;s+=(texture2D(uSrc,vUv+uDir*3.)+texture2D(uSrc,vUv-uDir*3.))*.075;s+=(texture2D(uSrc,vUv+uDir*4.)+texture2D(uSrc,vUv-uDir*4.))*.035;gl_FragColor=s;}`, u);
@@ -23,6 +23,7 @@ uniform sampler2D uOut, uScene;
 uniform vec2 uPx;
 uniform vec4 uView, uShop;
 uniform float uNight;
+uniform bool uLayered;
 float L(vec2 o){return dot(texture2D(uOut,vUv+o/uPx).rgb,vec3(.33));}
 float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 void main(){
@@ -32,13 +33,13 @@ void main(){
   float shop = smoothstep(-.09,.025,min(border.x,border.y));
   float daylight = 1. - uNight;
   vec3 pigment = tone(textureLod(uScene,vUv,.22).rgb);
-  c = mix(c,pigment,daylight*(.01+.11*shop));
+  c = mix(c,pigment,daylight*(uLayered ? .02+.22*shop : .01+.11*shop));
   // Filter pinpricks relative to adjacent brush marks, so a single hot
   // sample cannot dominate the relief. This also keeps night fully painted.
   float left=L(vec2(-1.,0.)), right=L(vec2(1.,0.));
   float down=L(vec2(0.,-1.)), up=L(vec2(0.,1.));
   float spike=dot(c,vec3(.33))-.25*(left+right+up+down);
-  c-=(.52+.18*daylight)*spike*smoothstep(.035,.16,abs(spike));
+  c-=(.52+(uLayered ? .04 : .18)*daylight)*spike*smoothstep(.035,.16,abs(spike));
   float dx=right-left,dy=up-down;
   float em=clamp((dx*-.55+dy*.8),-.12,.12);
   c+=em*.34*(.35+c);
@@ -46,9 +47,13 @@ vec2 q=gl_FragCoord.xy;float wv=sin(q.x*1.57)*sin(q.y*1.57);c*=1.+wv*.012;vec2 k
     const g = new T.InstancedBufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute([-.5, -.5, 0, .5, -.5, 0, .5, .5, 0, -.5, .5, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); this.layers = [];
     for (let i = 0; i < 5; i++) { const q = g.clone(), un = { ...u, uFade: { value: 1 }, uPaint: { value: 0 }, uCell: { value: 1 }, uGrid: { value: new T.Vector4() }, uLevel: { value: 0 }, uK: { value: 0 } }; const m = new T.Mesh(q, new T.ShaderMaterial({ glslVersion: T.GLSL3, uniforms: un, depthTest: false, depthWrite: false, transparent: true, blending: T.CustomBlending, blendSrc: T.SrcAlphaFactor, blendDst: T.OneMinusSrcAlphaFactor, vertexShader: /* glsl */`precision highp float;precision highp int;${TONE}
 uniform sampler2D uScene,uTen;uniform vec4 uView,uGrid;uniform float uCell,uLevel,uK,uFade,uPaint;uniform vec2 uPx;out vec2 vB;out vec3 vC;out float vA;
+uniform float uNight;
+uniform bool uLayered;
+out vec2 vPaint;
 float h(vec2 p,float s){p=fract((p+s*17.13)*vec2(.12334,.45621));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 void main(){int cx=int(uGrid.z)/4,cy=int(uGrid.w)/4,per=cx*cy,ph=gl_InstanceID/per,r=gl_InstanceID-ph*per;ph=(ph*7+3)&15;vec2 id=uGrid.xy+vec2(float((r%cx)*4+(ph&3)),float((r/cx)*4+(ph>>2)));
  vec2 c=(id+.5+(vec2(h(id,1.+uK),h(id,2.+uK))-.5)*.95)*uCell;vec2 uv=(c-uView.xy)/uView.zw;vec2 cu=clamp(uv,.001,.999);vA=0.;vB=vec2(0.);vC=vec3(0.);gl_Position=vec4(9.,9.,9.,1.);
+ vPaint=vec2(0.);
  vec4 t = textureLod(uTen,cu,0.);
  float rnd = h(id,3.+uK);
  // Small changes in contrast should change pressure gradually.
@@ -93,8 +98,27 @@ void main(){int cx=int(uGrid.z)/4,cy=int(uGrid.w)/4,per=cx*cy,ph=gl_InstanceID/p
  }
  float f=reach.x,b=reach.y;
  float l0=len*.5*(f+b);vec2 mid=c+d*len*.25*(f-b);wid=min(wid,max(l0*.9,uCell*.55));if(rnd<.5)d=-d;vec2 n=vec2(-d.y,d.x);vec2 p=mid+d*position.x*l0+n*position.y*wid;
- vec3 j=vec3(h(id,7.),h(id,8.),h(id,9.))-.5;vC=c0*(1.+j.x*.13)+j*vec3(.028,.018,.034);vA=.93*pressure*uFade;float br=floor(h(id,10.+uK)*8.);vB=(vec2(position.x+.5,position.y+.5)*.96+.02+vec2(mod(br,4.),floor(br/4.)))*vec2(.25,.5);
- vec2 q=(p-uView.xy)/uView.zw*2.-1.;gl_Position=vec4(q,0.,1.);}`, fragmentShader: /* glsl */`precision highp float;uniform sampler2D uBrush;in vec2 vB;in vec3 vC;in float vA;out vec4 o;void main(){vec4 b=texture(uBrush,vB);o=vec4(vC*(.91+.18*b.r),b.g*vA);}` })); m.frustumCulled = false; m.material.uniforms = un; this.layers.push({ m, un, g: q }); }
+ // Give the broad strokes a warm or cool tint and a raised edge. The
+ // highlight follows the brush across the canvas, independent of the sun.
+ float load=uLayered ? (1.-uNight)*(1.-smoothstep(.5,2.35,uLevel)) : 0.;
+ vPaint=vec2(load,load*dot(n,vec2(-.55,.8))*position.y*2.);
+ vec3 j=vec3(h(id,7.),h(id,8.),h(id,9.))-.5;
+ vC=c0*(1.+j.x*(.13+.034*load))+j*vec3(.028,.018,.034);
+ vC+=j.y*load*vec3(.023,.004,-.025);
+ vA=.93*pressure*uFade;
+ float br=floor(h(id,10.+uK)*8.);vB=(vec2(position.x+.5,position.y+.5)*.96+.02+vec2(mod(br,4.),floor(br/4.)))*vec2(.25,.5);
+ vec2 q=(p-uView.xy)/uView.zw*2.-1.;gl_Position=vec4(q,0.,1.);}`, fragmentShader: /* glsl */`precision highp float;
+uniform sampler2D uBrush;
+in vec2 vB, vPaint;
+in vec3 vC;
+in float vA;
+out vec4 o;
+void main(){
+ vec4 b=texture(uBrush,vB);
+ float grain=.91+.18*b.r+vPaint.x*.04*(b.r-.625);
+ float ridge=vPaint.y*(1.-.8*b.g);
+ o=vec4(vC*grain+ridge*.065,b.g*vA);
+}` })); m.frustumCulled = false; m.material.uniforms = un; this.layers.push({ m, un, g: q }); }
   }
   /** w, h: how many pixels to paint; k: how finely to look at the scene first */
   size(w, h, k = .75) { this.w = w; this.h = h; const sw = Math.round(w * k), sh = Math.round(h * k); this.scene.setSize(sw, sh); for (const t of this.ten) t.setSize(sw >> 1, sh >> 1); this.out.setSize(w, h); this.u.uPx.value.set(w, h); this.sw = sw; this.sh = sh; }
@@ -104,7 +128,8 @@ void main(){int cx=int(uGrid.z)/4,cy=int(uGrid.w)/4,per=cx*cy,ph=gl_InstanceID/p
     // Keep transitions softer when the finest brush marks span only a
     // few pixels. The nominal grid keeps this independent of camera zoom.
     const finePx = this.h * S0 * 2 ** -this.finest;
-    const paint = (1 - u.uNight.value) * (.12 + .88 * ramp(2.75, 5.75, finePx));
+    u.uLayered.value = this.layered;
+    const paint = this.layered ? 0 : (1 - u.uNight.value) * (.12 + .88 * ramp(2.75, 5.75, finePx));
     for (const L of this.layers) {
       const lv = k - z;
       if (lv > this.finest + .3) break;

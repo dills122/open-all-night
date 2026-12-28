@@ -54,6 +54,10 @@ Then open http://localhost:5173. To get the whole thing as one HTML file you can
 | Today’s receipts | R |
 | What is this? | I |
 
+To compare the brushwork on a moving scene, open [the local painting with the switch visible](http://localhost:5173/?compare). Choose **Midpoint** (1) or **Layered** (2). Both use the same town, clock and camera. The buttons fade away while you watch. The difference is clearest in daylight.
+
+Add `?compare` to any build to show the switch, or `?paint=layered` to start in Layered without the controls. The default is Midpoint. The choice lasts for the current page and leaves saved towns alone.
+
 There’s a back door for whoever’s looking after the place: add `#at=2027-06-18T15:30Z` or `#town=Kittisea` to the address.
 
 ## How it is made
