@@ -12,8 +12,8 @@ const initialTown = theTown(town, seed);
 // The renderer plans tomorrow as well. Ignore later saves when the clock moves back.
 if (!still && !shift) await initialTown.load(dayOf(time()) + 1);
 let stage, view; try { await Promise.all(['700 40px Caveat', '400 20px VT323', '700 40px "Cormorant Garamond"', '500 20px "Cormorant Garamond"'].map((f) => document.fonts.load(f))); stage = new Stage(); view = new View(stage.place, $('cv'), { msaa: +(q.get('msaa') ?? 4) }); view.stage = stage; } catch (e) { $('sorry').hidden = false; throw e; }
-view.paint.layered = q.get('paint') === 'layered';
-const at = (t, o = {}) => { stage.at(t, o); view.t = (t / 1000) % 86400; };
+view.paint.layered = q.get('paint') !== 'midpoint';
+const at = (t, o = {}) => { stage.at(t, o); view.t = t / 1000; };
 if (still) { window.CAFE = { stage, view, U, at }; $('curtain').hidden = true; } else open();
 
 function open() {
@@ -45,7 +45,7 @@ function open() {
   const known = () => { document.body.classList.add('known'); try { localStorage.setItem('open-all-night', 'known'); } catch { /* private window */ } }; try { if (localStorage.getItem('open-all-night')) known(); } catch { /* private window */ }
   const card = (show = $('card').hidden) => { $('card').hidden = !show; $('tag').setAttribute('aria-expanded', show); document.body.classList.toggle('open', show); if (show) { known(); $('card').scrollTop = 0; $('card').focus({ preventScroll: true }); } else { $('back').hidden = true; tell($('town'), false); $('tag').focus({ preventScroll: true }); $('tag').blur(); } wake(); }; const tell = (f, on = f.hidden) => { f.hidden = !on; if (f.id === 'town') $('bTown').setAttribute('aria-expanded', on); if (on) f.scrollIntoView({ block: 'nearest' }); }; $('tag').onclick = () => card(true); $('shut').onclick = () => card(false);
   // ---- other towns, other times ----
-  const go = () => { shown = ''; forget(); forgetPlans(); forgetLooks(); forgetSongs(); theTown(town, seed); stage.reset(); page = dayOf(time()); words(time()); }, address = () => { const p = new URLSearchParams({ town }); if (seed) p.set('seed', seed); if (shift) p.set('at', new Date(time()).toISOString().slice(0, 16) + 'Z'); return '#' + p; };
+  const go = () => { shown = ''; forget(); forgetPlans(); forgetLooks(); forgetSongs(); theTown(town, seed); stage.reset(); view.paint.reset(); page = dayOf(time()); words(time()); }, address = () => { const p = new URLSearchParams({ town }); if (seed) p.set('seed', seed); if (shift) p.set('at', new Date(time()).toISOString().slice(0, 16) + 'Z'); return '#' + p; };
   const link = () => { try { history.replaceState(null, '', isMine() && !shift ? location.pathname + location.search : address()); } catch { /* some frames won't let you */ } }, move = (to) => { const t = time(); ({ name: town, seed } = to); if (shift) shift = t - base(); go(); link(); }; addEventListener('hashchange', () => location.reload());
   $('town').onsubmit = (e) => { e.preventDefault(); const x = $('name').value.trim().replace(/\s+/g, ' ').slice(0, 24); if (x) move({ name: x[0].toUpperCase() + x.slice(1), seed: '' }); }; $('bMine').onclick = () => { move(mine()); $('name').value = town; };
   $('bLink').onclick = async () => { const b = $('bLink'), url = (top === window && /^http/.test(location.protocol) ? location.origin + location.pathname : document.querySelector('[property="og:url"]').content) + address(); try { await navigator.clipboard.writeText(url); b.textContent = 'Copied'; } catch { $('name').value = url; $('name').select(); b.textContent = 'It’s in the box. Copy it from there'; } setTimeout(() => { b.textContent = 'Copy a link to this town'; }, 4000); };

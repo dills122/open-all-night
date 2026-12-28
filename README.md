@@ -56,7 +56,9 @@ Then open http://localhost:5173. To get the whole thing as one HTML file you can
 
 To compare the brushwork on a moving scene, open [the local painting with the switch visible](http://localhost:5173/?compare). Choose **Midpoint** (1) or **Layered** (2). Both use the same town, clock and camera. The buttons fade away while you watch. The difference is clearest in daylight.
 
-Add `?compare` to any build to show the switch, or `?paint=layered` to start in Layered without the controls. The default is Midpoint. The choice lasts for the current page and leaves saved towns alone.
+Layered opens by default. Add `?compare` to show the switch or `?compare&paint=midpoint` to start the comparison in Midpoint. The choice lasts for the current page and leaves saved towns alone.
+
+Midpoint steadies bright dabs in daylight by looking up the same spot in the previous painting, before rain, steam and halos go on. It adjusts brightness for one frame. Changing towns, jumping in time, resizing or switching finishes clears that history.
 
 There’s a back door for whoever’s looking after the place: add `#at=2027-06-18T15:30Z` or `#town=Kittisea` to the address.
 

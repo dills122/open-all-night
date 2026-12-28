@@ -23,10 +23,10 @@ export class View {
   fit(x, y, z) { z = clamp(z, 1, 6); const r = this.frame({ x, y, z }); return { x: r.cx, y: r.cy, z }; }
   look(cx, cy, zoom) { const r = this.rect = this.frame({ x: cx, y: cy, z: zoom }); this.zoom = clamp(zoom, 1, 6); this.cx = r.cx; this.cy = r.cy; const F = 1000; for (const c of [this.cam, this.mir]) c.setViewOffset(F * ASPECT, F, r.x * F, (1 - r.y - r.h) * F, r.w * F, r.h * F); }
   draw() {
-    const { gl, place: { scene }, paint } = this; gl.info.reset(); U.uT.value = this.t ?? 0;
+    const { gl, place: { scene }, paint } = this; gl.info.reset(); U.uT.value = (this.t ?? 0) % 86400;
     const d = U.uSunDir.value, sc = this.sunCam; sc.position.set(d.x * 50 - 1, d.y * 50 + 2, d.z * 50 - 4); sc.lookAt(-1, 2, -4); sc.updateMatrixWorld(); U.uSunMat.value.multiplyMatrices(sc.projectionMatrix, sc.matrixWorldInverse);
     scene.overrideMaterial = depthMat; const l = U.uSunCol.value; if (l.r + l.g + l.b > .02) { gl.setRenderTarget(this.sunRT); gl.render(scene, sc); } gl.setRenderTarget(this.spillRT); gl.render(scene, this.spillCam); scene.overrideMaterial = null;
     if (U.uWet.value > .02) { this.mir.matrixWorldInverse.multiplyMatrices(this.cam.matrixWorldInverse, R); this.mir.matrixWorld.copy(this.mir.matrixWorldInverse).invert(); U.uClip.value = 1; U.uRefl.value = null; gl.setRenderTarget(this.refl); gl.render(scene, this.mir); U.uClip.value = 0; U.uRefl.value = this.refl.texture; }
-    U.uRes.value.set(paint.sw, paint.sh); gl.setRenderTarget(paint.scene); gl.render(scene, this.cam); paint.u.uNight.value = U.uNight.value; paint.draw(this.rect); if (this.stage) { this.over.set(this.t % 3600, this.stage.weather, this.stage.night, this.stage.steam, 1 / this.H * .9, this.stage.halos); gl.autoClear = false; gl.setRenderTarget(null); gl.render(this.over.scene, this.cam); gl.autoClear = true; } this.calls = gl.info.render.calls;
+    U.uRes.value.set(paint.sw, paint.sh); gl.setRenderTarget(paint.scene); gl.render(scene, this.cam); paint.u.uNight.value = U.uNight.value; paint.draw(this.rect, null, this.t); if (this.stage) { this.over.set(this.t % 3600, this.stage.weather, this.stage.night, this.stage.steam, 1 / this.H * .9, this.stage.halos); gl.autoClear = false; gl.setRenderTarget(null); gl.render(this.over.scene, this.cam); gl.autoClear = true; } this.calls = gl.info.render.calls;
   }
 }

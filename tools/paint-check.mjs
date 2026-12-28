@@ -40,25 +40,62 @@ function measure({ time, zoom, dx = 0, dz = 0, tick = 0, light: lighting, frames
     const fx = u - col, fy = v - row;
     return (light[i]*(1-fx) + light[i+1]*fx)*(1-fy) + (light[i+w]*(1-fx) + light[i+w+1]*fx)*fy;
   }
-  let prev = draw(0), mid = draw(1), rate = 0, motion = 0;
+  let prev = draw(0), mid = draw(1), rate = 0, peaks = 0, motion = 0;
   for (let i = 2; i < frames; i++) {
     const next = draw(i), r = mid.rect;
-    let count = 0, flashes = 0;
+    let count = 0, flashes = 0, bright = 0;
     for (let y = 4; y < h - 4; y++) for (let x = 4; x < w - 4; x++) {
       const px = r.x + (x + .5) * r.w / w, py = r.y + (y + .5) * r.h / h;
       const l = mid.light[x + y*w], a = l - sample(prev, px, py), b = sample(next, px, py) - l;
       if (!Number.isFinite(a + b)) continue;
       count++;
       motion += Math.abs(a);
-      if (a * b < 0 && Math.min(Math.abs(a), Math.abs(b)) > 24) flashes++;
+      if (a * b < 0 && Math.min(Math.abs(a), Math.abs(b)) > 24) {
+        flashes++;
+        if (a > 0) bright++;
+      }
     }
     if (!count) throw Error('No overlapping pixels');
     rate += flashes / count;
+    peaks += bright / count;
     prev = mid;
     mid = next;
   }
   if (!motion) throw Error('No motion detected');
-  return Math.round(1e6 * rate / (frames - 2));
+  const ppm = n => Math.round(1e6 * n / (frames - 2));
+  return { total: ppm(rate), bright: ppm(peaks) };
+}
+
+// Pre-filter history is valid for small continuous steps only. A camera
+// cut or a different world must start with a clean frame.
+function checkHistory(time) {
+  const { view, at } = window.CAFE, painter = view.paint;
+  const render = (offset, x, zoom = 2) => {
+    view.look(x, .45, zoom);
+    at(time + offset);
+    view.draw();
+    return painter.u.uReuse.value;
+  };
+  const expect = (actual, expected, label) => {
+    if (actual !== expected) throw Error('Incorrect Midpoint history on ' + label);
+  };
+  view.size(960, 480);
+  painter.layered = false;
+  expect(render(0, 1), false, 'first frame');
+  expect(render(41, 1.001), true, 'pan');
+  expect(render(82, 1.001, 2.02), true, 'zoom');
+  expect(render(123, 1.4), false, 'camera cut');
+  expect(render(86400123, 1.4), false, 'next day');
+  expect(render(123, 1.4), false, 'rewind');
+  view.size(390, 780);
+  expect(render(164, 1.4), false, 'resize');
+  expect(render(205, 1.4), true, 'second portrait frame');
+  painter.reset();
+  expect(render(246, 1.4), false, 'town reset');
+  painter.layered = true;
+  expect(render(287, 1.4), false, 'Layered');
+  painter.layered = false;
+  expect(render(328, 1.4), false, 'return to Midpoint');
 }
 
 try {
@@ -81,6 +118,8 @@ try {
     night: { time: '2027-06-01T22:15:00Z', zoom: 1.7, dx: .001, frames: 28 }
   };
   const switchable = await page.evaluate(() => 'layered' in window.CAFE.view.paint);
+  const temporal = await page.evaluate(() => 'uReuse' in window.CAFE.view.paint.u);
+  if (temporal) await page.evaluate(checkHistory, Date.parse(time));
   if (switchable) {
     // The two finishes must actually differ, then reproduce the same frame
     // when we return to the first one without advancing the simulation.
@@ -101,11 +140,14 @@ try {
   for (const style of switchable ? ['midpoint', 'layered'] : ['baseline']) {
     if (switchable) await page.evaluate(layered => { window.CAFE.view.paint.layered = layered; }, style === 'layered');
     for (const [name, shot] of Object.entries(cases)) {
-      const ppm = await page.evaluate(measure, shot);
-      console.log(style, name, ppm, 'flashes per million pixels per frame');
+      const { total, bright } = await page.evaluate(measure, shot);
+      console.log(style, name, total, 'flashes per million pixels per frame,', bright, 'bright');
       // Allow for rasterizer differences. The camera tests keep time fixed.
       const limit = shot.light ? 5 : shot.tick ? 12 : 1200;
-      if (ppm > limit) errors.push(style + ' ' + name + ' flicker regression');
+      if (total > limit) errors.push(style + ' ' + name + ' flicker regression');
+      if (temporal && style === 'midpoint' && ['pan', 'zoom', 'portrait'].includes(name) && bright > 150) {
+        errors.push('Midpoint ' + name + ' highlight regression');
+      }
     }
   }
   if (switchable) {
@@ -114,6 +156,11 @@ try {
     await page.waitForFunction(() => window.CAFE && !document.getElementById('curtain'), null, { timeout: 60000 });
     const stage = await page.evaluateHandle(() => window.CAFE.stage);
     const start = await page.evaluate(() => window.CAFE.time());
+    if (temporal) {
+      assert.equal(await page.getAttribute('#layered', 'aria-pressed'), 'true');
+      await page.click('#midpoint');
+      await page.waitForFunction(() => window.CAFE.view.paint.u.uReuse.value);
+    }
     await page.click('#layered');
     assert.equal(await page.getAttribute('#layered', 'aria-pressed'), 'true');
     await page.waitForFunction(() => window.CAFE.view.paint.u.uLayered.value);
