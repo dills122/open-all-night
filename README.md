@@ -60,6 +60,10 @@ There’s a back door for whoever’s looking after the place: add `#at=2027-06-
 
 [Living Timeline v0.3.0-alpha.3](https://github.com/dills122/living-timeline/releases/tag/v0.3.0-alpha.3) runs in the browser. `createHistory` advances the town one day at a time and saves a checkpoint in IndexedDB. `createWorld` works out which people and cups are in view at a given moment. If the story rules or saved data change incompatibly, bump `revision` in `src/town.js` so old saves are rebuilt from the seed.
 
+The café day starts at 5 a.m. From 1 January 2027, regulars who can’t get a seat in the 7 a.m. rush can come back for a second sitting. The café keeps everybody’s original bookings, then tries another time for those who missed out, before the walk-ins arrive. Earlier dates always use the original seating rules, even when a town is rebuilt from a link. Keep this date fixed when updating the planner.
+
+When a young regular joins the evening staff, their earlier walks keep their childhood pace. The café remembers which visitors were children for each day in memory and uses the shift records and story log to recover that information from existing saves.
+
 | | |
 |---|---|
 | `src/town.js` | The town: habits, stories, memory, one day at a time |

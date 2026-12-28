@@ -110,20 +110,45 @@ class Story {
 // Replaying an old day uses an independent Story, leaving today's people intact.
 export class Town {
   #history;
+  #youngWalkers = new WeakMap();
+
+  // Promotion changes a child's age to 18. Remember the walking group while
+  // this day's own Story is current, without changing saved day records.
+  #rememberWalkers(day, people, beforePromotion) {
+    for (const visit of day.visits) for (const id of visit.who) {
+      if (people[id]?.age < 14 || beforePromotion?.has(id)) {
+        if (!this.#youngWalkers.has(day)) this.#youngWalkers.set(day, new Set());
+        this.#youngWalkers.get(day).add(id);
+      }
+    }
+    return day;
+  }
+
+  wasChild(day, id) { return this.#youngWalkers.get(day)?.has(id) ?? false; }
+
   constructor(name, seed = '') {
     const opened = FIRST + (seed ? parseInt(seed, 36) : 0);
     this.#history = createHistory({
       key: 'open-all-night/town', revision: '1', seed: JSON.stringify([name, seed]),
       start: opened - HISTORY, keep: 32,
       initial: () => new Story(name, seed),
-      step: (story, n) => story.live(n),
-      hydrate(state, day, records) {
+      step: (story, n) => this.#rememberWalkers(story.live(n), story.people),
+      hydrate: (state, day, records) => {
         const valid = state.name === name && state.seed === seed && state.opened === opened &&
           state.n === day && state.people?.nell && Array.isArray(state.log) &&
           Array.isArray(state.habits) && Array.isArray(state.threads) &&
           state.used instanceof Map && state.said instanceof Map &&
           records.every((r, i) => r.n === day - records.length + 1 + i && r.board && Array.isArray(r.visits));
         if (!valid) throw new Error('Invalid town checkpoint');
+        // Saves contain the latest ages. Work backwards across the retained
+        // days. A *job marks a promotion on the evening shift, starting that day.
+        const promotions = new Set(state.log.filter(e => e.k === '*job').map(e => e.n));
+        const beforePromotion = new Set();
+        for (let i = records.length - 1; i >= 0; i--) {
+          const record = records[i];
+          this.#rememberWalkers(record, state.people, beforePromotion);
+          if (promotions.has(record.n)) beforePromotion.add(record.by.eve);
+        }
         return Object.setPrototypeOf(state, Story.prototype);
       }
     });
