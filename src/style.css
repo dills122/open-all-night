@@ -23,8 +23,9 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--red);outline-of
 #brushes button:focus-visible{outline-color:#fff6e4}
 #brushes kbd{font:14px/1 var(--till);border:1px solid;border-radius:4px;min-width:16px;padding:1px 0;opacity:.8}
 .open #brushes,.reading #brushes,.idle #brushes:not(:has(:focus-visible)){visibility:hidden;opacity:0}
-@media (max-width:460px),(pointer:coarse){#brushes kbd{display:none}#brushes button{padding:0 12px}}
-@media (max-width:380px){#brushes:not([hidden])~#tag span{display:none}}
+@media (max-width:600px),(pointer:coarse){#brushes kbd{display:none}#brushes button{padding:0 10px}}
+@media (max-width:500px){#brushes:not([hidden])~#tag span{display:none}#brushes button{font-size:16px;padding:0 8px}}
+@media (max-width:360px){#brushes{right:8px}#brushes button{padding:0 5px}}
 #ears{--glow:0 0 3px #000d,0 1px 3px #000c,0 0 16px #000c;position:fixed;top:max(14px,env(safe-area-inset-top));right:max(16px,env(safe-area-inset-right));display:flex;flex-direction:column;align-items:flex-end;color:#fff6e4;font-weight:700;font-size:19px;text-shadow:var(--glow);opacity:.88;transition:opacity 1.2s ease,visibility 1.2s}
 #ears::before,#tag::before{content:"";position:absolute;z-index:-1;inset:-34px -40px -34px -56px;background:radial-gradient(closest-side,#10161c80,#10161c40 55%,transparent);pointer-events:none}
 #tag::before{inset:-22px -44px}
