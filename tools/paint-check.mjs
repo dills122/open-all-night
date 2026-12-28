@@ -80,12 +80,48 @@ try {
     portrait: { time, zoom: 1.02, dz: .008, frames: 24, w: 390, h: 780 },
     night: { time: '2027-06-01T22:15:00Z', zoom: 1.7, dx: .001, frames: 28 }
   };
-  for (const [name, shot] of Object.entries(cases)) {
-    const ppm = await page.evaluate(measure, shot);
-    console.log(name, ppm, 'flashes per million pixels per frame');
-    // Allow for rasterizer differences. The camera tests keep time fixed.
-    const limit = shot.light ? 5 : shot.tick ? 12 : 1200;
-    if (ppm > limit) errors.push(name + ' flicker regression');
+  const switchable = await page.evaluate(() => 'layered' in window.CAFE.view.paint);
+  if (switchable) {
+    // The two finishes must actually differ, then reproduce the same frame
+    // when we return to the first one without advancing the simulation.
+    const [different, restored] = await page.evaluate(t => {
+      const { view, at } = window.CAFE;
+      view.size(960, 480, 1, .75);
+      at(Date.parse(t));
+      const draw = layered => {
+        view.paint.layered = layered;
+        view.draw();
+        return view.gl.domElement.toDataURL();
+      };
+      const before = draw(false);
+      return [draw(true) !== before, draw(false) === before];
+    }, breakfast);
+    assert.ok(different && restored, 'Brushwork must change and switch back cleanly');
+  }
+  for (const style of switchable ? ['midpoint', 'layered'] : ['baseline']) {
+    if (switchable) await page.evaluate(layered => { window.CAFE.view.paint.layered = layered; }, style === 'layered');
+    for (const [name, shot] of Object.entries(cases)) {
+      const ppm = await page.evaluate(measure, shot);
+      console.log(style, name, ppm, 'flashes per million pixels per frame');
+      // Allow for rasterizer differences. The camera tests keep time fixed.
+      const limit = shot.light ? 5 : shot.tick ? 12 : 1200;
+      if (ppm > limit) errors.push(style + ' ' + name + ' flicker regression');
+    }
+  }
+  if (switchable) {
+    url.search = new URLSearchParams({ compare: '1', peek: '1', town: 'Kittisea', at: breakfast });
+    await page.goto(url.href);
+    await page.waitForFunction(() => window.CAFE && !document.getElementById('curtain'), null, { timeout: 60000 });
+    const stage = await page.evaluateHandle(() => window.CAFE.stage);
+    const start = await page.evaluate(() => window.CAFE.time());
+    await page.click('#layered');
+    assert.equal(await page.getAttribute('#layered', 'aria-pressed'), 'true');
+    await page.waitForFunction(() => window.CAFE.view.paint.u.uLayered.value);
+    await page.keyboard.press('1');
+    await page.waitForFunction(() => !window.CAFE.view.paint.u.uLayered.value);
+    assert.equal(await page.getAttribute('#midpoint', 'aria-pressed'), 'true');
+    assert.ok(await page.evaluate(s => window.CAFE.stage === s, stage));
+    assert.ok(await page.evaluate(() => window.CAFE.time()) > start);
   }
   assert.deepEqual(errors, []);
 } finally {
