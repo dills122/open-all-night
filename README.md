@@ -56,6 +56,8 @@ Then open http://localhost:5173. To get the whole thing as one HTML file you can
 
 Press **M** to listen from across the road. The two sliders remember how much radio and street sound you like. The piano slows down at night. The voices behind the glass follow the number of people seated inside. Listen for [a customer at the door](http://localhost:5173/?town=Kittisea&at=2027-03-24T08:11:42Z) or [a bus going by](http://localhost:5173/?town=Kittisea&at=2027-03-24T08:24:30Z).
 
+With headphones on, zoom in and follow the walker along the windows. As you pan, the latch and footsteps move more than the sound of the room. On [a rainy morning](http://localhost:5173/?town=Kittisea&at=2027-03-06T09:00:00Z), listen for drops on the sill and the rain blowing across the street.
+
 To compare the brushwork on a moving scene, open [the local painting with the switch visible](http://localhost:5173/?compare). Choose **Midpoint** (1), **Layered** (2) or **Combined** (3). All three use the same town, clock and camera. The buttons fade away while you watch. The difference is clearest in daylight.
 
 Combined opens by default. Add `?compare` to show the switch, or start with `?compare&paint=midpoint` or `?compare&paint=layered`. The choice lasts for the current page and leaves saved towns alone.

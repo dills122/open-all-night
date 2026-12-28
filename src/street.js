@@ -4,6 +4,15 @@ import { along, segAt, stepLength } from './plan.js';
 import { looks } from './looks.js';
 import { SEATS } from './seats.js';
 
+// The uncropped canvas spans 0..2. At the pavement one canvas unit is
+// about 11 metres, or .72 of the natural footstep pan. A passing vehicle
+// is closer to the viewer and covers that same width in fewer metres.
+export function streetPan(position, frame, scale = .72) {
+  if (!frame) return position;
+  const spread = 1 + .48 * ramp(2, .45, frame.w);
+  return clamp((position - (frame.cx - 1) * scale) * spread, -.8, .8);
+}
+
 export function seatedInside(tracks, t) {
   let count = 0;
   for (const k of tracks) {

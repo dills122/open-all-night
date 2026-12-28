@@ -59,7 +59,20 @@ function open() {
   const mixed = () => { for (const e of [$('vMusic'), $('vFx')]) { e.style.setProperty('--v', e.value + '%'); keep(e.id, e.value); } snd?.mix(...vol()); heardAs(); }, heardAs = () => { const on = !!snd?.on, b = $('bSound'); ears.classList.toggle('on', on && vol().some((v) => v > 0)); ears.classList.toggle('live', on); $('mix').hidden = !on; b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', on ? 'Turn the sound off' : 'Turn the sound on'); $('say').textContent = on ? '' : 'Turn the sound on?'; if (on) ears.classList.add('heard'); };
   for (const e of [$('vMusic'), $('vFx')]) { const v = keep(e.id); if (v !== null && v >= 0 && v <= 100) e.value = v; e.style.setProperty('--v', e.value + '%'); e.oninput = mixed; }
   const sound = async () => { if (busy) return; const b = $('bSound'); if (!snd?.on && !vol().some((v) => v > 0)) { $('vMusic').value = $('vFx').value = 70; mixed(); } if (snd) { if (snd.on) snd.stop(); else snd.start(); return heardAs(); } busy = true; b.setAttribute('aria-busy', 'true'); $('say').textContent = 'One moment…'; try { const ctx = new (window.AudioContext ?? window.webkitAudioContext)(), raw = $('snd').textContent; ctx.resume(); snd = await makeSound(ctx, Uint8Array.from(atob(raw), (c) => c.charCodeAt(0)).buffer); snd.mix(...vol(), .001); snd.start(); heardAs(); } catch (e) { console.error(e); $('say').textContent = 'No sound here, sorry'; b.disabled = true; } busy = false; b.removeAttribute('aria-busy'); }; $('bSound').onclick = sound;
-  let heard = 0; const hear = (hidden) => { if (!snd?.on) return; const n = performance.now(); if (n - heard < 90) return; heard = n; snd.update(time(), { near: hidden ? 0 : near(), door: hidden ? 0 : stage.door ?? 0, flash: hidden ? 0 : stage.glows.reduce((a, g) => Math.max(a, g[3]), 0) }); }; setInterval(() => document.hidden && hear(true), 400);
+  let heard = 0;
+  const hear = (hidden) => {
+    if (!snd?.on) return;
+    const n = performance.now();
+    if (n - heard < 90) return;
+    heard = n;
+    snd.update(time(), {
+      frame: hidden ? null : view.rect,
+      near: hidden ? 0 : near(),
+      door: hidden ? 0 : stage.door ?? 0,
+      flash: hidden ? 0 : stage.glows.reduce((a, g) => Math.max(a, g[3]), 0)
+    });
+  };
+  setInterval(() => document.hidden && hear(true), 400);
   if (document.fullscreenEnabled) { $('full').hidden = false; $('full').onclick = async () => { try { if (document.fullscreenElement) await document.exitFullscreen(); else { await document.documentElement.requestFullscreen(); card(false); await navigator.wakeLock?.request('screen'); } } catch { /* it's only a painting */ } }; }
   // ---- when nobody's touching anything, there's only the painting ----
   let rest = 0; const wake = (ms = 6500) => { document.body.classList.remove('idle'); clearTimeout(rest); rest = setTimeout(() => { if ($('roll').hidden && $('card').hidden && !$('tag').matches(':hover') && !ears.matches(':hover') && !ears.querySelector(':focus-visible')) document.body.classList.add('idle'); else wake(); }, ms); };
