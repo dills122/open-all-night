@@ -46,7 +46,7 @@ function open() {
   const known = () => { document.body.classList.add('known'); try { localStorage.setItem('open-all-night', 'known'); } catch { /* private window */ } }; try { if (localStorage.getItem('open-all-night')) known(); } catch { /* private window */ }
   const card = (show = $('card').hidden) => { $('card').hidden = !show; $('tag').setAttribute('aria-expanded', show); document.body.classList.toggle('open', show); if (show) { known(); $('card').scrollTop = 0; $('card').focus({ preventScroll: true }); } else { $('back').hidden = true; tell($('town'), false); $('tag').focus({ preventScroll: true }); $('tag').blur(); } wake(); }; const tell = (f, on = f.hidden) => { f.hidden = !on; if (f.id === 'town') $('bTown').setAttribute('aria-expanded', on); if (on) f.scrollIntoView({ block: 'nearest' }); }; $('tag').onclick = () => card(true); $('shut').onclick = () => card(false);
   // ---- other towns, other times ----
-  const go = () => { shown = ''; forget(); forgetPlans(); forgetLooks(); forgetSongs(); theTown(town, seed); stage.reset(); view.paint.reset(); page = dayOf(time()); words(time()); }, address = () => { const p = new URLSearchParams({ town }); if (seed) p.set('seed', seed); if (shift) p.set('at', new Date(time()).toISOString().slice(0, 16) + 'Z'); return '#' + p; };
+  const go = () => { shown = ''; forget(); forgetPlans(); forgetLooks(); forgetSongs(); theTown(town, seed); stage.reset(); view.paint.reset(); snd?.reset(); page = dayOf(time()); words(time()); }, address = () => { const p = new URLSearchParams({ town }); if (seed) p.set('seed', seed); if (shift) p.set('at', new Date(time()).toISOString().slice(0, 16) + 'Z'); return '#' + p; };
   const link = () => { try { history.replaceState(null, '', isMine() && !shift ? location.pathname + location.search : address()); } catch { /* some frames won't let you */ } }, move = (to) => { const t = time(); ({ name: town, seed } = to); if (shift) shift = t - base(); go(); link(); }; addEventListener('hashchange', () => location.reload());
   $('town').onsubmit = (e) => { e.preventDefault(); const x = $('name').value.trim().replace(/\s+/g, ' ').slice(0, 24); if (x) move({ name: x[0].toUpperCase() + x.slice(1), seed: '' }); }; $('bMine').onclick = () => { move(mine()); $('name').value = town; };
   $('bLink').onclick = async () => { const b = $('bLink'), url = (top === window && /^http/.test(location.protocol) ? location.origin + location.pathname : document.querySelector('[property="og:url"]').content) + address(); try { await navigator.clipboard.writeText(url); b.textContent = 'Copied'; } catch { $('name').value = url; $('name').select(); b.textContent = 'It’s in the box. Copy it from there'; } setTimeout(() => { b.textContent = 'Copy a link to this town'; }, 4000); };
@@ -59,7 +59,20 @@ function open() {
   const mixed = () => { for (const e of [$('vMusic'), $('vFx')]) { e.style.setProperty('--v', e.value + '%'); keep(e.id, e.value); } snd?.mix(...vol()); heardAs(); }, heardAs = () => { const on = !!snd?.on, b = $('bSound'); ears.classList.toggle('on', on && vol().some((v) => v > 0)); ears.classList.toggle('live', on); $('mix').hidden = !on; b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', on ? 'Turn the sound off' : 'Turn the sound on'); $('say').textContent = on ? '' : 'Turn the sound on?'; if (on) ears.classList.add('heard'); };
   for (const e of [$('vMusic'), $('vFx')]) { const v = keep(e.id); if (v !== null && v >= 0 && v <= 100) e.value = v; e.style.setProperty('--v', e.value + '%'); e.oninput = mixed; }
   const sound = async () => { if (busy) return; const b = $('bSound'); if (!snd?.on && !vol().some((v) => v > 0)) { $('vMusic').value = $('vFx').value = 70; mixed(); } if (snd) { if (snd.on) snd.stop(); else snd.start(); return heardAs(); } busy = true; b.setAttribute('aria-busy', 'true'); $('say').textContent = 'One moment…'; try { const ctx = new (window.AudioContext ?? window.webkitAudioContext)(), raw = $('snd').textContent; ctx.resume(); snd = await makeSound(ctx, Uint8Array.from(atob(raw), (c) => c.charCodeAt(0)).buffer); snd.mix(...vol(), .001); snd.start(); heardAs(); } catch (e) { console.error(e); $('say').textContent = 'No sound here, sorry'; b.disabled = true; } busy = false; b.removeAttribute('aria-busy'); }; $('bSound').onclick = sound;
-  let heard = 0; const hear = (hidden) => { if (!snd?.on) return; const n = performance.now(); if (n - heard < 90) return; heard = n; snd.update(time(), { near: hidden ? 0 : near(), door: hidden ? 0 : stage.door ?? 0, flash: hidden ? 0 : stage.glows.reduce((a, g) => Math.max(a, g[3]), 0) }); }; setInterval(() => document.hidden && hear(true), 400);
+  let heard = 0;
+  const hear = (hidden) => {
+    if (!snd?.on) return;
+    const n = performance.now();
+    if (n - heard < 90) return;
+    heard = n;
+    snd.update(time(), {
+      frame: hidden ? null : view.rect,
+      near: hidden ? 0 : near(),
+      door: hidden ? 0 : stage.door ?? 0,
+      flash: hidden ? 0 : stage.glows.reduce((a, g) => Math.max(a, g[3]), 0)
+    });
+  };
+  setInterval(() => document.hidden && hear(true), 400);
   if (document.fullscreenEnabled) { $('full').hidden = false; $('full').onclick = async () => { try { if (document.fullscreenElement) await document.exitFullscreen(); else { await document.documentElement.requestFullscreen(); card(false); await navigator.wakeLock?.request('screen'); } } catch { /* it's only a painting */ } }; }
   // ---- when nobody's touching anything, there's only the painting ----
   let rest = 0; const wake = (ms = 6500) => { document.body.classList.remove('idle'); clearTimeout(rest); rest = setTimeout(() => { if ($('roll').hidden && $('card').hidden && !$('tag').matches(':hover') && !ears.matches(':hover') && !ears.querySelector(':focus-visible')) document.body.classList.add('idle'); else wake(); }, ms); };
