@@ -56,11 +56,11 @@ Then open http://localhost:5173. To get the whole thing as one HTML file you can
 
 To compare the brushwork on a moving scene, open [the local painting with the switch visible](http://localhost:5173/?compare). Choose **Midpoint** (1), **Layered** (2) or **Combined** (3). All three use the same town, clock and camera. The buttons fade away while you watch. The difference is clearest in daylight.
 
-Layered opens by default. Add `?compare` to show the switch, or start with `?compare&paint=midpoint` or `?compare&paint=combined`. The choice lasts for the current page and leaves saved towns alone.
+Combined opens by default. Add `?compare` to show the switch, or start with `?compare&paint=midpoint` or `?compare&paint=layered`. The choice lasts for the current page and leaves saved towns alone.
 
 Midpoint steadies bright dabs in daylight by looking up the same spot in the previous painting, before rain, steam and halos go on. It adjusts brightness for one frame. Changing towns, jumping in time, resizing or switching finishes clears that history.
 
-Combined keeps Midpoint’s broad strokes and uses a gentler response to light on the fine strokes. It skips the brightness adjustment around walkers and the places they just left. [Watch a walker cross the windows at breakfast](http://localhost:5173/?compare&paint=combined&town=Kittisea&at=2027-03-24T08:11:42Z) and switch finishes as they pass.
+Combined keeps Midpoint’s broad strokes and uses a gentler response to light on the fine strokes. It skips the previous frame’s brightness adjustment around walkers and the places they just left. In daylight it also limits how much light a brush can carry across the edges of a person in front of the shop. [Watch a walker cross the windows at breakfast](http://localhost:5173/?compare&town=Kittisea&at=2027-03-24T08:11:42Z) and switch finishes as they pass.
 
 There’s a back door for whoever’s looking after the place: add `#at=2027-06-18T15:30Z` or `#town=Kittisea` to the address.
 
@@ -90,7 +90,9 @@ When a young regular joins the evening staff, their earlier walks keep their chi
 
 `tools/still.mjs` takes a picture of any moment. `tools/flicker.mjs` looks for anything that flashes, and `tools/start.mjs` does the same for the first few seconds after the page opens. `tools/listen.mjs` records any moment to a sound file. `tools/towns.mjs` runs a few hundred towns to see whose first year is the liveliest.
 
-After `npm run build`, run `node tools/paint-check.mjs` with Playwright and its Chromium browser installed. For a shared install, set `PLAYWRIGHT_PATH` to the absolute path of the Playwright package. The check follows the same points in the painting during pans and zooms, then counts brightness jumps that reverse on the next frame. The camera tests freeze the clock so moving people and weather cannot skew the result. Separate tests move only the sunlight or vary cloud cover over a frozen breakfast scene. The walker test compares the same instant with and without the previous frame’s light to catch bright trails. Pass an older `index.html` as the first argument to compare a previous build.
+After `npm run build`, run `node tools/paint-check.mjs` with Playwright and its Chromium browser installed. For a shared install, set `PLAYWRIGHT_PATH` to the absolute path of the Playwright package. Pass an older `index.html` as the first argument to compare a previous build.
+
+The check follows the same points in the painting during pans and zooms, then counts brightness jumps that reverse on the next frame. The camera tests freeze the clock so moving people and weather cannot skew the result. Separate tests move only the sunlight or vary cloud cover over a frozen breakfast scene. The walker tests compare the same instant with and without the previous frame’s light to catch bright trails, then count flashes on either side of a pedestrian crossing the shopfront.
 
 ## Credits
 
