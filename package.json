@@ -27,6 +27,6 @@
     "three": "^0.185.1"
   },
   "dependencies": {
-    "ordinary-hours": "0.3.0-alpha.4"
+    "ordinary-hours": "0.3.0-alpha.7"
   }
 }
