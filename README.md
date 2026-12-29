@@ -70,7 +70,7 @@ There’s a back door for whoever’s looking after the place: add `#at=2027-06-
 
 ## How it is made
 
-[Ordinary Hours v0.3.0-alpha.7](https://www.npmjs.com/package/ordinary-hours/v/0.3.0-alpha.7), formerly Living Timeline, runs in the browser. `createHistory` advances the town one day at a time and saves a checkpoint in IndexedDB. `createWorld` works out which people and cups are in view at a given moment. If the story rules or saved data change incompatibly, bump `revision` in `src/town.js` so old saves are rebuilt from the seed.
+[Ordinary Hours v1.0.0-rc.1](https://www.npmjs.com/package/ordinary-hours/v/1.0.0-rc.1), formerly Living Timeline, runs in the browser. `createHistory` advances the town one day at a time and saves a checkpoint in IndexedDB. `createWorld` works out which people and cups are in view at a given moment. If the story rules or saved data change incompatibly, bump `revision` in `src/town.js` so old saves are rebuilt from the seed.
 
 The café day starts at 5 a.m. Seating follows the date on the receipt, including when you rewind or rebuild a town from a shared link. Keep both dates fixed in `src/seating.js` so earlier mornings stay the same.
 
