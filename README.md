@@ -88,6 +88,7 @@ When a young regular joins the evening staff, their earlier walks keep their chi
 | `src/plan.js` | Turns a day into footsteps: who sits where, who’s carrying the tea, when the bus goes by |
 | `src/almanac.js`, `src/heavens.js` | The calendar, the sun, the moon, the tide and the weather |
 | `src/paint.js` | The brush. It looks at a plain 3D scene and paints it again, up to 190,000 strokes at a time, with small strokes only where something’s worth looking at |
+| `src/ready.js` | Behind the curtain: gets the graphics card ready for everything it will have to draw, a little at a time, so that the browser never stands still |
 | `src/place.js`, `src/folk.js`, `src/things.js` | The street, the people, and everything they pick up |
 | `src/radio.js` | A small composer: a set of chords, a two-bar idea, and somewhere to take it |
 | `src/sound.js` | The room behind the glass, and the harbor in front of it |
