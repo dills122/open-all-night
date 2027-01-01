@@ -11,7 +11,7 @@ const HOURS = [
 export const U = {
   uSunDir: { value: new T.Vector3(0, 1, 0) }, uSunCol: { value: new T.Color() }, uUp: { value: new T.Color() }, uDn: { value: new T.Color() }, uZen: { value: new T.Color() }, uHor: { value: new T.Color() }, uGlow: { value: new T.Color() }, uGlowDir: { value: new T.Vector3() },
   uRoom: { value: 1 }, uNight: { value: 0 }, uWet: { value: 0 }, uSnow: { value: 0 }, uT: { value: 0 }, uFog: { value: 0 }, uCloud: { value: .4 }, uFront: { value: 0 }, uFrontA: { value: new T.Color('#0f3a29') }, uFrontB: { value: new T.Color('#0f3a29') }, uLit: { value: new Float32Array(32) }, uStars: { value: 0 }, uMoonDir: { value: new T.Vector3() }, uMoon: { value: new T.Vector3() }, uWind: { value: .3 }, uTide: { value: 0 },
-  uLampP: { value: [] }, uLampC: { value: [] }, uPend: { value: [] }, uSunMap: { value: null }, uSunMat: { value: new T.Matrix4() }, uSpillMap: { value: null }, uSpillMat: { value: new T.Matrix4() }, uSpillPos: { value: new T.Vector3(1.6, 3.15, -3.4) }, uSpill: { value: 1 }, uRefl: { value: null }, uRes: { value: new T.Vector2(1, 1) }, uClip: { value: 0 }, uEye: { value: new T.Vector3() }, uHead: { value: new T.Vector4(0, 0, 0, 0) }, uCandle: { value: 0 },
+  uLampP: { value: [] }, uLampC: { value: [] }, uPend: { value: [] }, uSunMap: { value: null }, uSunMat: { value: new T.Matrix4() }, uSpillMap: { value: null }, uSpillMat: { value: new T.Matrix4() }, uSpillPos: { value: new T.Vector3(1.6, 3.15, -3.4) }, uSpill: { value: 1 }, uRefl: { value: null }, uRes: { value: new T.Vector2(1, 1) }, uClip: { value: 0 }, uEye: { value: new T.Vector3() }, uHead: { value: new T.Vector4(0, 0, 0, 0) }, uCandle: { value: 0 }, uDrift: { value: new T.Vector4() },
 };
 export const LAMPS = 9, PENDANTS = 6; for (let i = 0; i < LAMPS; i++) { U.uLampP.value.push(new T.Vector4(0, -50, 0, 0)); U.uLampC.value.push(new T.Color(0, 0, 0)); } for (let i = 0; i < PENDANTS; i++) U.uPend.value.push(new T.Vector4(0, -50, 0, 0));
 const A = new T.Color(), G = (c, k) => { const l = c.r * .3 + c.g * .55 + c.b * .15; return c.lerp(A.setRGB(l * .98, l, l * 1.05), k); };
@@ -20,6 +20,8 @@ export function setHour(t, w) {
   U.uZen.value.copy(G(c(1), g)).multiplyScalar(dim); U.uHor.value.copy(G(c(2), g)).multiplyScalar(dim); U.uGlow.value.copy(G(c(3), g * .8)).multiplyScalar(dim); U.uUp.value.copy(G(c(4), g * .7)).multiplyScalar(dim); U.uDn.value.copy(G(c(5), g * .5)).multiplyScalar(dim * .8);
   const day = h > -3.2, sd = towards(s), md = towards(m), up = ramp(0, 10, m.alt) * ramp(-3, -9, h) || ramp(0, 10, m.alt) * (1 - ramp(-9, -3, h)); U.uGlowDir.value.set(...sd); U.uMoonDir.value.set(...md); U.uMoon.value.set(m.lit, m.age, (1 - w.cloud * .75) * (1 - ramp(-4, 12, h) * .8));
   U.uSunDir.value.set(...(day ? sd : md)); if (day) U.uSunDir.value.y = Math.max(.03, U.uSunDir.value.y); U.uSunDir.value.normalize(); U.uSunCol.value.copy(day ? c(6) : hex('#6f93c8')).multiplyScalar(day ? mix(a[7], b[7], k) * (1 - ramp(.35, .95, w.cloud) * .93) : .34 * m.lit * up * (1 - w.cloud * .85));
+  // on a day of sun and clouds, their shadows come over the street. They go at one speed: if it followed the wind they'd jump whenever it changed
+  { const s = t / 1e3 % 86400, wrap = (v) => ((v % 32) + 32) % 32; U.uDrift.value.set(wrap(s * 1.5 / 26), wrap(s * -.35 / 26), .62 * ramp(3, 12, h) * ramp(.14, .32, w.cloud) * (1 - ramp(.55, .78, w.cloud)), mix(.62, .47, ramp(.15, .7, w.cloud))); }
   U.uNight.value = 1 - ramp(-7, 3, h); U.uStars.value = (1 - ramp(-13, -7, h)) * (1 - ramp(.25, .75, w.cloud)); U.uCloud.value = w.cloud; U.uFog.value = w.fog; U.uWind.value = w.wind; return { s, m };
 }
 const NOISE = /* glsl */`
@@ -81,7 +83,10 @@ float win(vec2 q,vec4 r){return smoothstep(r.x-.12,r.x+.12,q.x)*smoothstep(r.z+.
 vec3 warm(){return mix(vec3(1.,.74,.42),vec3(1.,.52,.2),uCandle);}
 vec3 room(vec3 p,vec3 n){vec3 l=warm()*(.30+.12*n.y+.08*n.z)*uRoom;for(int i=0;i<${PENDANTS};i++){vec4 q=uPend[i];vec3 d=q.xyz-p;float r=dot(d,d);l+=warm()*q.w*max(dot(n,d)/sqrt(r+.01)*.75+.25,0.)/(.55+r*.62);}
  float f=exp(min(p.z,0.)*.42);return l+uUp*f*(.35+.65*max(n.z*.7+n.y*.3,0.))*1.1;}
-vec3 street(vec3 p,vec3 n,out float sh){vec4 q=uSunMat*vec4(p+n*.05,1.);sh=pcf(uSunMap,q.xyz/q.w*.5+.5,1./2048.,.0012);vec3 l=mix(uDn,uUp,n.y*.5+.5)+uSunCol*max(dot(n,uSunDir),0.)*sh;
+uniform vec4 uDrift;float puff(vec2 i){i=mod(i,32.);vec3 p=fract(vec3(i.xyx)*vec3(.1031,.1030,.0973));p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
+float billow(vec2 p){vec2 i=floor(p),f=p-i;f=f*f*f*(f*(f*6.-15.)+10.);return mix(mix(puff(i),puff(i+vec2(1.,0.)),f.x),mix(puff(i+vec2(0.,1.)),puff(i+vec2(1.,1.)),f.x),f.y);}
+float clouded(vec3 p){if(uDrift.z<.01)return 1.;vec2 q=(p.xz-uSunDir.xz/max(uSunDir.y,.25)*p.y)/26.-uDrift.xy;float n=billow(q)*.65+billow(q*2.+7.)*.25+billow(q*4.+3.)*.1;return 1.-uDrift.z*smoothstep(uDrift.w,uDrift.w+.12,n);}
+vec3 street(vec3 p,vec3 n,out float sh){vec4 q=uSunMat*vec4(p+n*.05,1.);sh=pcf(uSunMap,q.xyz/q.w*.5+.5,1./2048.,.0012)*clouded(p);vec3 l=mix(uDn,uUp,n.y*.5+.5)+uSunCol*max(dot(n,uSunDir),0.)*sh;
  for(int i=0;i<${LAMPS};i++){vec4 a=uLampP[i];vec3 d=a.xyz-p;float r=dot(d,d);l+=uLampC[i]*max(dot(n,d)/sqrt(r+.01)*.8+.2,0.)/(1.+r*a.w);}
  if(uSpill>.001){vec3 d=uSpillPos-p;float r=length(d);float m=0.;if(p.z>.02){float k=p.z/(p.z-uSpillPos.z);m=win((p+d*k).xy,vec4(-4.,.55,7.9,3.3));}else if(p.x<-4.2){float k=(-4.2-p.x)/(uSpillPos.x-p.x);m=win((p+d*k).zy,vec4(-5.4,.55,-.1,3.3));}
   if(m>.001){vec4 s=uSpillMat*vec4(p,1.);if(s.w>0.)m*=pcf(uSpillMap,s.xyz/s.w*.5+.5,1./1024.,.0009);}
@@ -95,7 +100,7 @@ vec4 tx=texture2D(uMap,vUv);b=tx.rgb*vC;if(tx.a<.35)discard;
 #endif
  float m1=vn(p.xy*1.3+p.z*1.7),m2=vn(p.xz*.8+p.y*2.3+9.);b*=.86+.16*m1+.12*m2;
  if(k>4.5&&k<5.5){b=mix(uFrontA,uFrontB,step(p.x+vn(p.xy*3.)*.5,mix(-6.,10.,uFront)))*(.88+.2*m1);}
- bool in_=p.x>-4.12&&p.x<8.&&p.z<0.02&&p.z>-7.&&p.y<3.8;vec3 l;float sh=1.;
+ bool in_=p.x>-4.12&&p.x<8.&&p.z<0.02&&(p.z>-7.||p.x>4.7&&p.z>-8.7)&&p.y<3.8;vec3 l;float sh=1.;
  if(in_)l=room(p,n);else l=street(p,n,sh);
  vec3 c=b*l;
  if(vA.z>.5&&uSnow>.01&&!in_){float s=smoothstep(.55-uSnow*.5,.75-uSnow*.35,n.y*.9+(m1-.5)*.22)*smoothstep(0.,.25,uSnow+m2*.2-.08);c=mix(c,vec3(.86,.9,.97)*l,s);}

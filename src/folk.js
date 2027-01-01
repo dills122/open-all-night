@@ -2,11 +2,13 @@
 import { clamp, mix, ramp, dice, drift } from './kit.js';
 import { SEATS } from './seats.js';
 import { segAt, along, stepLength } from './plan.js';
+import { ground } from './room.js';
+import { paw } from './cat.js';
 import { looks } from './looks.js';
 import { FLOOR, TABLE_Y, COUNTER_Y } from './place.js';
 const D2R = Math.PI / 180, sin = Math.sin, cos = Math.cos, abs = Math.abs;
 //           0 hip height, 1 lean, 2 twist, 3 sway, 4 head turn, 5 head nod (down is plus), 6 head tilt, 7-9 left hand, 10-12 right hand, 13-15 left foot, 16-18 right foot
-const REST = [.88, .02, 0, 0, 0, 0, 0, .24, .8, .06, -.24, .8, .06, .1, 0, .02, -.1, 0, .02];
+const REST = [.92, .02, 0, 0, 0, 0, 0, .24, .8, .06, -.24, .8, .06, .1, 0, .02, -.1, 0, .02];
 const SIT = [0, .06, 0, 0, 0, .05, 0, .17, 0, .3, -.17, 0, .3, .1, 0, .36, -.1, 0, .36];
 const wave = (t, P, off, len) => { const k = (((t + off) % P) + P) % P; return k < len ? k / len : -1; }, hump = (k, a = .3) => (k < 0 ? 0 : ramp(0, a, k) * (1 - ramp(1 - a, 1, k)));
 /** looking after itself: breathing, swaying, glancing about */
@@ -46,7 +48,7 @@ function standing(act, t, c, hold) {
     case 'read': alive(p, t, id, .2); p[1] += .24; p[5] += .34; both(top + .03, .34, .2); hold.flat = 1; break;
     case 'chalk': alive(p, t, id, .2); p[0] = .56; p[1] += .16; set(p, 13, .12, 0, .2); set(p, 16, -.12, 0, -.16); set(p, 10, -.06 + .15 * sin(t * .8), .82 - .16 * ((t * .043) % 1) + .02 * sin(t * 9), .4); set(p, 7, .16, .7, .3); p[5] += .1; hold.chalk = 1; break;
     case 'chess': alive(p, t, id, .15); p[1] += .22; p[5] += .34; { const k = hump(clamp((t - c.t0 - 52) / 12), .3); set(p, 7, .1, top + .03, .3); set(p, 10, -.1, 1.38, .14); to(p, 10, -.02, top + .1, .42, k); if (c.t0 && t - c.t0 < 50) { set(p, 10, -.03, 1.36, .15); } } break;
-    case 'cat': p[0] = .5; p[1] += .5; p[5] += .2; set(p, 13, .12, 0, .16); set(p, 16, -.12, 0, -.14); set(p, 10, -.03 + .06 * sin(t * 2.2), .28, .44); set(p, 7, .2, .5, .2); break;
+    case 'cat': p[0] = .64; p[1] += .46; p[5] += .2; p[4] = .1; set(p, 13, .12, 0, .16); set(p, 16, -.12, 0, -.14); set(p, 7, .12 + .1 * sin(t * 2.2), .85 + .012 * sin(t * 4.4), .74); set(p, 10, -.2, .56, .22); break;
     case 'gaze': alive(p, t, id, .6); set(p, 7, .05, 1.1, .25); set(p, 10, -.05, 1.1, .25); hold.cup = 1; { const u = hump(wave(t, 17, 3, 4.5), .3); to(p, 7, .03, 1.42, .2, u); to(p, 10, -.03, 1.42, .2, u); } p[5] -= .06; break;
     case 'radio': p[1] += .1; set(p, 10, -.06 + .02 * sin(t * 6), top + .2, .4); p[6] += .14; break;
     case 'mop': alive(p, t, id, .2); p[1] += .16; p[5] += .26; { const k = .16 * sin(t * 2.2); set(p, 7, .1 + k * .4, 1.14, .24); set(p, 10, -.02 + k * .7, .86, .32); p[2] = k * .8; } hold.mop = 1; break;
@@ -57,20 +59,33 @@ function standing(act, t, c, hold) {
   return p;
 }
 const D = 1000;
+/** One foot through one step, u from 0 to 1, far: how much ground a whole step covers. It comes down on the heel, stays put while the body passes over it, and leaves from the toes. Gives how far forward, how high, and the tilt */
+const DOWN = .62;
+export function footfall(u, far) {
+  u -= Math.floor(u); let z, up = 0, tilt;
+  if (u < DOWN) { z = far * (DOWN / 2 - u); tilt = -.32 * (1 - ramp(0, .09, u)) + .72 * ramp(.36, DOWN, u) ** 1.4; }
+  else { const v = (u - DOWN) / (1 - DOWN), m = -far * (1 - DOWN); z = far * DOWN * (v * v * (3 - 2 * v) - .5) + m * v * (1 - v) * (1 - 2 * v); up = .05 * sin(Math.PI * v) ** 1.5; tilt = mix(.72, -.32, ramp(.1, .9, v)); }
+  // it rolls over the ball of the foot, and lands on the back of the heel
+  const c = cos(tilt), s = sin(tilt), at = tilt > 0 ? .12 : -.045; return [z + at - at * c + .07 * s, up + .07 * c + at * s - .07, tilt];
+}
 /** where someone is and how they're holding themselves */
 function raw(k, i, t, env) {
   const s = k.segs[i], L = looks(k.id, t), hold = {}, sec = (t % 864e5) / D;
   if (s.do === 'walk') {
-    const u = along(s, clamp(t, s.a, s.b)), a = along(s, Math.max(s.a, t - 300)), b = along(s, Math.min(s.b, t + 300)), dx = b.x - a.x, dz = b.z - a.z, f = Math.hypot(dx, dz) > .02 ? Math.atan2(dx, dz) / D2R : u.face, w = clamp((s.b - s.a) / 1000) * clamp(s.v / 1.1, .55, 1.15), ph = u.gone / stepLength(L.h, s.v) * Math.PI, p = [...REST], st = .27 * w; p[0] += .022 * abs(cos(ph)) - .03; p[1] = .05 + .03 * w; p[2] = .1 * sin(ph) * w; p[5] = .03; set(p, 13, .085, Math.max(0, cos(ph)) * .1 * w, sin(ph) * st); set(p, 16, -.085, Math.max(0, -cos(ph)) * .1 * w, -sin(ph) * st); set(p, 7, .24, .84, .05 - sin(ph) * .22 * w); set(p, 10, -.24, .84, .05 + sin(ph) * .22 * w); p[4] = .35 * drift(sec / 3, k.id);
-    if (s.act === 'carry') { set(p, 7, .13, 1.0, .33); set(p, 10, -.13, 1.0, .33); hold.tray = 1; } const x = (a.x + b.x) / 2 * .6 + u.x * .4, z = (a.z + b.z) / 2 * .6 + u.z * .4, open = z > .15; if (open && env.rain > .1 && !(env.awning && z < 2.2 && x > -4.4 && x < 7) && !L.kid) { set(p, 10, -.16, 1.18, .2); hold.brolly = 1; } if (s.bag && !hold.tray) { set(p, 7, .25, .62, .03 - sin(ph) * .05); hold.bag = 1; } if (s.pram && open) { set(p, 7, .17, .98, .4); set(p, 10, -.17, .98, .4); hold.pram = 1; } if (s.dog && open) { set(p, 7, .2, .8, .24); hold.dog = ph; } return { x, z, y: z > 2.98 ? 0 : z < -.1 && z > -7 && x > -4.2 ? FLOOR : .13, face: f, p, L, hold, open };
+    const u = along(s, clamp(t, s.a, s.b)), a = along(s, Math.max(s.a, t - 300)), b = along(s, Math.min(s.b, t + 300)), dx = b.x - a.x, dz = b.z - a.z, f = Math.hypot(dx, dz) > .02 ? Math.atan2(dx, dz) / D2R : u.face, w = clamp((s.b - s.a) / 1000) * clamp(s.v / 1.1, .55, 1.15), ph = u.gone / stepLength(L.h, s.v) * Math.PI, p = [...REST], stp = stepLength(L.h, s.v), whole = clamp((s.b - s.a) / 1e3 * s.v / .9), A = footfall(ph / 2 / Math.PI - .25, 2 * stp / L.h * whole), C = footfall(ph / 2 / Math.PI + .25, 2 * stp / L.h * whole);
+    p[1] = .04 + .03 * w; p[2] = -.13 * sin(ph) * w; p[3] = .02 * sin(ph - .6) * w; p[5] = .03; set(p, 13, .075, A[1] * whole, A[0]); set(p, 16, -.075, C[1] * whole, C[0]); p[19] = A[2] * whole; p[20] = C[2] * whole;
+    // the hips sink as far as the legs need them to
+    const reach = (f) => .09 / L.h + f[1] + Math.sqrt(.846 ** 2 - Math.min(.5, f[0] ** 2)), lo = reach(A), hi = reach(C), soft = (a, b) => { const h = clamp(.5 + (b - a) / .06); return mix(b, a, h) - .03 * h * (1 - h); }; p[0] = soft(soft(lo, hi), .835 + .09 / L.h);
+    set(p, 7, .24, .84, .05 - sin(ph) * .22 * w); set(p, 10, -.24, .84, .05 + sin(ph) * .22 * w); p[4] = .35 * drift(sec / 3, k.id);
+    if (s.act === 'carry') { set(p, 7, .13, 1.0, .33); set(p, 10, -.13, 1.0, .33); hold.tray = 1; } const x = (a.x + b.x) / 2 * .6 + u.x * .4, z = (a.z + b.z) / 2 * .6 + u.z * .4, open = z > .15; if (open && env.rain > .1 && !(env.awning && z < 2.2 && x > -4.4 && x < 7) && !L.kid) { set(p, 10, -.16, 1.18, .2); hold.brolly = 1; } if (s.bag && !hold.tray) { set(p, 7, .25, .62, .03 - sin(ph) * .05); hold.bag = 1; } if (s.pram && open) { set(p, 7, .17, .98, .4); set(p, 10, -.17, .98, .4); hold.pram = 1; } if (s.dog && open) { set(p, 7, .2, .8, .24); hold.dog = u.gone; } return { x, z, y: z < -.1 && z > -8.7 && x > -4.2 ? FLOOR : ground(x, z), face: f, p, L, hold, open };
   }
   if (s.do === 'sit') { const q = SEATS[s.seat], y0 = q.out ? .13 : FLOOR, seat = q.stool ? .77 : .48, us = Math.atan2(-1.6 - q.at[0], 19.5 - q.at[1]) / D2R, rel = ((us - q.face + 540) % 360 - 180) * D2R, c = { id: k.id, seat: seat - (L.kid && !q.stool ? -.06 : 0), ty: (q.stool ? COUNTER_Y : TABLE_Y) - FLOOR, stool: q.stool, toUs: rel, cup: t > s.served, with: s.with, i: s.i, table: s.seat.slice(0, 2) + Math.floor(s.a / 6e5), sleep: s.sleep?.map((x) => (x % 864e5) / D) }; const p = sitting(s.act, sec, c, hold); hold.crown = s.crown; hold.sit = s.seat; hold.served = c.cup; return { x: q.at[0], z: q.at[1], y: y0, face: q.face, p, L, hold, open: q.out }; }
   const [x, z] = s.at, open = z > .1, p = standing(s.act, sec, { id: k.id, t0: (s.a % 864e5) / D, low: abs(z + 5.02) < .1 }, hold); if (open && env.rain > .1 && s.act !== 'chalk') { set(p, 10, -.16, 1.18, .2); hold.brolly = 1; } return { x, z, y: z > 2.98 ? 0 : open ? .13 : FLOOR, face: s.face, p, L, hold, open };
 }
 const turn = (a, b, k) => a + ((((b - a) % 360) + 540) % 360 - 180) * k;
 export function body(k, t, env) {
-  const i = segAt(k, t), s = k.segs[i], q = raw(k, i, t, env); q.coat = s.coat; q.track = k; q.seg = s; const span = Math.min(s.do === 'sit' || k.segs[i - 1]?.do === 'sit' ? 1500 : 650, (s.b - s.a) * .7), u = ramp(0, 1, (t - s.a) / span);
-  if (i > 0 && u < 1) { const o = raw(k, i - 1, s.a, env); q.x = mix(o.x, q.x, u); q.z = mix(o.z, q.z, u); q.y = mix(o.y, q.y, u); q.face = turn(o.face, q.face, u); q.p = q.p.map((v, j) => mix(o.p[j], v, u)); }
+  const i = segAt(k, t), s = k.segs[i], q = raw(k, i, t, env); q.coat = s.coat; q.track = k; q.seg = s; const span = Math.min(s.do === 'sit' || k.segs[i - 1]?.do === 'sit' ? 1500 : 850, (s.b - s.a) * .7), u = ramp(0, 1, (t - s.a) / span);
+  if (i > 0 && u < 1) { const o = raw(k, i - 1, s.a, env); q.x = mix(o.x, q.x, u); q.z = mix(o.z, q.z, u); q.y = mix(o.y, q.y, u); /* they turn the way that's shorter when they set off, and stick to it */ const f0 = raw(k, i, s.a, env).face, way = turn(0, f0 - o.face, 1); q.face = o.face + (way + turn(0, q.face - f0, 1)) * u; q.p = Array.from({ length: 21 }, (_, j) => mix(o.p[j] ?? 0, q.p[j] ?? 0, u)); }
   // somebody up at the window has their light on
   if (env.lamp && k.staff && q.z < 0 && s.do === 'stand') { const w = Math.floor(t / 47e3), at = (t / 47e3) % 1 * 47; if (dice('wave', w) < .5 && at < 7) hello(q, t, hump(at / 7, .22), env); }
   if (env.grand && q.open && s.act === 'fire') hello(q, t, env.grand, env);
@@ -84,7 +99,7 @@ export function draw(B, q, t, env) {
   const { L, p, hold } = q, H = L.h, W = L.w, f = q.face * D2R, sf = sin(f), cf = cos(f), At = (x, y, z) => [q.x + x * cf + z * sf, q.y + y, q.z - x * sf + z * cf], sit = !!hold.sit, coat = q.coat && env.cold < 15, cold = q.coat && env.cold < 7, main = coat ? L.coat : L.top, sleeve = main, k = sit ? 1 : H, V = { h: .25 };
   const hy = sit ? p[0] : p[0] * H, lean = p[1] + L.stoop, tl = .47 * H, hip = At(0, hy, sit ? -.04 : 0), cx = p[3] * tl, chest = At(cx, hy + cos(lean) * tl, (sit ? -.04 : 0) + sin(lean) * tl), tw = p[2], sh = (s) => { const x = s * .175 * W * H, c = cos(tw), d = sin(tw); return At(cx + x * c, hy + cos(lean) * tl - .035 * H, (sit ? -.04 : 0) + sin(lean) * tl + x * d); };
   // legs
-  const legc = L.skirt ? (cold ? '#3a3238' : L.skin) : L.legs; for (const s of [1, -1]) { const j = s > 0 ? 13 : 16, a = At(s * .085 * W * H, hy - .02, sit ? .0 : 0), foot = At(p[j] * (sit ? 1 : H), p[j + 1] * k + .07, p[j + 2] * k), [kn, an] = bend(a, foot, .43 * H, .42 * H, [sf, .25, cf]); B.limb(a, kn, .072 * W * H, L.skirt && sit ? L.legs : legc, V); B.limb(kn, an, .053 * W * H, legc, V); const toe = At(p[j] * (sit ? 1 : H), p[j + 1] * k + .035, p[j + 2] * k + .06); B.at('ball', ...toe, .048, .045, .105, '#2b2422', null, f); }
+  const legc = L.skirt ? (cold ? '#3a3238' : L.skin) : L.legs; for (const s of [1, -1]) { const j = s > 0 ? 13 : 16, a = At(s * .085 * W * H, hy - .02, sit ? .0 : 0), foot = At(p[j] * (sit ? 1 : H), p[j + 1] * k + .07, p[j + 2] * k), [kn, an] = bend(a, foot, .43 * H, .42 * H, [sf, .25, cf]); B.limb(a, kn, .072 * W * H, L.skirt && sit ? L.legs : legc, V); B.limb(kn, an, .053 * W * H, legc, V); const tip = p[j === 13 ? 19 : 20] ?? 0, ct = cos(tip), st = sin(tip), toe = At(p[j] * (sit ? 1 : H), p[j + 1] * k + .07 - .035 * ct - .06 * st, p[j + 2] * k + .06 * ct - .035 * st); B.at('ball', ...toe, .048, .045, .105, '#2b2422', null, f, tip); }
   // body, skirt or coat tails
   trunk(B, hip, chest, .195 * W * H, .135 * W * H, main, f); if (L.skirt && !sit) B.at('bell', hip[0], hip[1] - .44 * H, hip[2], .25 * W * H, .5 * H, .2 * W * H, coat ? L.coat : L.legs, V, f); else if (coat && !sit) B.at('bell', hip[0], hip[1] - .26 * H, hip[2], .235 * W * H, .32 * H, .185 * W * H, main, V, f); else if (!sit) B.at('ball', ...hip, .165 * W * H, .12 * H, .13 * W * H, L.legs, V, f);
   if (L.apron && !coat) { const a = At(cx * .5, hy + .1 * H, .125 * W * H + sin(lean) * .12); B.at('box', ...a, .27 * W * H, .62 * H, .035, L.apron, V, f, lean * .45); const b = At(cx, hy + .36 * H, .13 * W * H + sin(lean) * .36 * H); B.at('box', ...b, .2 * W * H, .2 * H, .03, L.apron, V, f, lean); }
@@ -105,12 +120,12 @@ export function draw(B, q, t, env) {
   if (hold.brolly) { const top = vadd(h2, [cf * .1, .95 * H, -sf * .1]); B.limb(h2, top, .011, '#3a3432', V); B.at('dome', top[0], top[1] - .24, top[2], .58, .27, .58, L.brolly, { h: .02, s: 1 }, f, .08); }
   if (hold.knit) { const n = 5 + Math.floor(26 * env.knit), C = ['#c9553a', '#e0a63c', '#4f7f8c', '#dfd3b8']; B.limb(vadd(h1, [0, .03, 0]), vadd(h2, [0, .06, 0]), .006, '#c9a060'); for (let i = 0; i < Math.min(n, 9); i++) B.at('box', mid[0] + sf * .02, mid[1] - .03 - i * .055, mid[2] + cf * .02, .17, .06, .03, C[(i + Math.floor(env.knit * 40)) % 4], { h: .02 }, f); }
   if (hold.asleep > .3 && env.blanket) trunk(B, vadd(hip, [0, .04, 0]), vadd(chest, [0, .035, 0]), .24 * W, .18 * W, '#7a3b34', f);
-  if (hold.dog != null) dog(B, At(.32, 0, .62), f, hold.dog, h1, L.id); if (hold.pram) pram(B, At(0, 0, .62), f, At);
+  if (hold.dog != null) dog(B, At(.32, 0, .62), f, hold.dog, h1, L.id, t); if (hold.pram) pram(B, At(0, 0, .62), f, At);
 }
 import * as T from 'three';
 const TM = new T.Matrix4(), X = new T.Vector3(), Y = new T.Vector3(), Z = new T.Vector3();
 /** a torso keeps its wide side across the shoulders whichever way it leans */
 function trunk(B, a, b, w, d, color, f) { Y.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]); const L = Y.length(); Y.divideScalar(L); X.set(cos(f), 0, -sin(f)); Z.crossVectors(X, Y).normalize(); X.crossVectors(Y, Z); TM.makeBasis(X.multiplyScalar(w), Y.multiplyScalar(L + .05), Z.multiplyScalar(d)); TM.setPosition(a[0], a[1] - .03, a[2]); B.put('trunk', TM, color, { h: .25 }); }
 export function cup(B, c, color = '#f2ead8') { B.at('tube', c[0], c[1] + .035, c[2], .036, .075, .036, color, { h: .02 }); B.at('tube', c[0], c[1] + .07, c[2], .029, .012, .029, '#6b3f22'); }
-function dog(B, p, f, ph, hand, id) { const c = ['#7a5232', '#e6d9c0', '#2c2624', '#b98348', '#8f8a84'][Math.floor(dice('dg', id) * 5)], s = .7 + dice('ds', id) * .6, sf = sin(f), cf = cos(f), A = (x, y, z) => [p[0] + (x * cf + z * sf) * s, p[1] + .13 + y * s, p[2] + (-x * sf + z * cf) * s]; B.limb(A(0, .34, -.2), A(0, .36, .2), .1 * s, c, { h: .02 }); B.at('ball', ...A(0, .5, .32), .085 * s, .085 * s, .11 * s, c, null, f); B.at('ball', ...A(0, .47, .43), .04 * s, .04 * s, .06 * s, c, null, f); for (const x of [.06, -.06]) B.at('ball', ...A(x, .55, .27), .03 * s, .06 * s, .03 * s, '#3a2c24'); for (const [x, z, o] of [[.06, .17, 0], [-.06, .17, Math.PI], [.06, -.17, Math.PI], [-.06, -.17, 0]]) B.limb(A(x, .3, z), A(x, .03, z + .12 * sin(ph * 2.2 + o)), .032 * s, c); B.limb(A(0, .4, -.26), A(.07 * sin(ph * 5), .56, -.36), .025 * s, c); B.limb(hand, A(0, .46, .22), .008, '#5a2f28'); }
+function dog(B, p, f, gone, hand, id, t) { const c = ['#7a5232', '#e6d9c0', '#2c2624', '#b98348', '#8f8a84'][Math.floor(dice('dg', id) * 5)], s = .7 + dice('ds', id) * .6, sf = sin(f), cf = cos(f), A = (x, y, z) => [p[0] + (x * cf + z * sf) * s, p[1] + .13 + y * s, p[2] + (-x * sf + z * cf) * s]; B.limb(A(0, .34, -.2), A(0, .36, .2), .1 * s, c, { h: .02 }); B.at('ball', ...A(0, .5, .32), .085 * s, .085 * s, .11 * s, c, null, f); B.at('ball', ...A(0, .47, .43), .04 * s, .04 * s, .06 * s, c, null, f); for (const x of [.06, -.06]) B.at('ball', ...A(x, .55, .27), .03 * s, .06 * s, .03 * s, '#3a2c24'); for (const [x, z, o] of [[.06, .17, 0], [-.06, .17, .5], [.06, -.17, .5], [-.06, -.17, 0]]) { const [d, up] = paw(gone / (.46 * s) + o, .46), to = [x, -.1 + .05 * up, z + d], knee = [x, .08 + .03 * up, z + d * .5 + (z > 0 ? .012 : -.025)]; B.limb(A(x, .3, z), A(...knee), .034 * s, c); B.limb(A(...knee), A(...to), .026 * s, c); } B.limb(A(0, .4, -.26), A(.07 * sin(t / 1000 * 9), .56, -.36), .025 * s, c); B.limb(hand, A(0, .46, .22), .008, '#5a2f28'); }
 function pram(B, p, f, At) { const c = '#3d5678'; B.at('box', p[0], p[1] + .62, p[2], .4, .26, .72, c, { h: .02 }, f); B.at('dome', ...At(0, .73, .82), .22, .3, .26, c, { h: .02 }, f); for (const [x, z] of [[.18, .36], [-.18, .36], [.18, .88], [-.18, .88]]) B.at('tube', ...At(x, .13, z), .13, .03, .13, '#26282c', null, f, 0, Math.PI / 2); B.limb(At(-.17, .98, .3), At(-.17, .5, .8), .015, '#c0c4c4'); B.limb(At(.17, .98, .3), At(.17, .5, .8), .015, '#c0c4c4'); }

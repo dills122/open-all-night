@@ -64,7 +64,7 @@ Combined opens by default. Add `?compare` to show the switch, or start with `?co
 
 Midpoint steadies bright dabs in daylight by looking up the same spot in the previous painting, before rain, steam and halos go on. It adjusts brightness for one frame. Changing towns, jumping in time, resizing or switching finishes clears that history.
 
-Combined keeps Midpoint’s broad strokes and uses a gentler response to light on the fine strokes. It skips the previous frame’s brightness adjustment around walkers and the places they just left. In daylight it also limits how much light a brush can carry across the edges of a person in front of the shop. [Watch a walker cross the windows at breakfast](http://localhost:5173/?compare&town=Kittisea&at=2027-03-24T08:11:42Z) and switch finishes as they pass.
+Combined keeps Midpoint’s broad strokes and uses a gentler response to light on the fine strokes. It skips the previous frame’s brightness adjustment around walkers and the places they just left. In daylight it also limits how much light a brush can carry across the edges of a person in front of the shop. [Watch a walker cross the windows at breakfast](http://localhost:5173/?compare&town=Kittisea&at=2027-03-24T08:11:36Z) and switch finishes as they pass.
 
 There’s a back door for whoever’s looking after the place: add `#at=2027-06-18T15:30Z` or `#town=Kittisea` to the address.
 
@@ -78,6 +78,8 @@ The café day starts at 5 a.m. Seating follows the date on the receipt, includin
 - From 1 January 2027, regulars who miss out in the 7 a.m. rush can get a second sitting before walk-ins take the remaining chairs.
 - From 1 February 2027, the café also tries to fit in the breakfast walk-ins that the second sitting displaced. It keeps the first round of regular bookings fixed. It can move second sittings and change walk-ins’ chairs before 11 a.m., but only if everyone who already had a seat still gets in and at least one more party fits. Otherwise it keeps the January plan.
 
+From 2 January 2027 the staff also take their time between the counter and the tables. When a cup is poured decides what the receipt says, so that date (`EASY` in `src/plan.js`) has to stay fixed too.
+
 When a young regular joins the evening staff, their earlier walks keep their childhood pace. The café remembers which visitors were children for each day in memory and uses the shift records and story log to recover that information from existing saves.
 
 | | |
@@ -90,6 +92,9 @@ When a young regular joins the evening staff, their earlier walks keep their chi
 | `src/paint.js` | The brush. It looks at a plain 3D scene and paints it again, up to 190,000 strokes at a time, with small strokes only where something’s worth looking at |
 | `src/ready.js` | Behind the curtain: gets the graphics card ready for everything it will have to draw, a little at a time, so that the browser never stands still |
 | `src/place.js`, `src/folk.js`, `src/things.js` | The street, the people, and everything they pick up |
+| `src/room.js` | Room on the pavement: nobody walks through the tables, the tree or anybody else |
+| `src/cat.js` | Where the cat sits, and every step she takes to get there |
+| `src/opening.js`, `src/brush.js`, `src/painter.js` | The first few seconds. The painting gets painted in front of you the first time, and comes out of a blur after that |
 | `src/radio.js` | A small composer: a set of chords, a two-bar idea, and somewhere to take it |
 | `src/sound.js` | The room behind the glass, and the harbor in front of it |
 | `src/street.js` | Footsteps, passing traffic and the number of diners in the room |

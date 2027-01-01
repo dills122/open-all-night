@@ -98,8 +98,18 @@ form label{display:block}
 form span{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:2px}
 input{flex:1 1 140px;min-width:0;height:44px;font-size:21px;font-weight:700;background:none;border:0;border-bottom:2px solid var(--ink);border-radius:0;padding:0 2px}
 form button{font-weight:700;color:var(--red)}
-#curtain{position:fixed;inset:0;display:grid;place-items:center;background:#0d141a;color:#ffb27a;font:700 clamp(34px,7vw,72px)/1 var(--serif);transition:opacity 2.4s ease;pointer-events:none}
+#curtain{position:fixed;inset:0;display:grid;place-items:center;background:#0d141a;color:#ffb27a;font:700 clamp(34px,7vw,72px)/1 var(--serif);transition:opacity .9s ease;pointer-events:none;overflow:hidden}
 #curtain.up{opacity:0}
+#curtain p{text-shadow:0 2px 18px #0d141a99}
+#curtain.again p{display:none}
+#curtain img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(1.6vmax);transform:scale(1.07)}
+.strokes{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+.strokes.dry{opacity:0;transition:opacity .8s linear}
+#cv.blurred{filter:blur(1.6vmax);transform:scale(1.04)}
+#cv.clearing{transition:filter 1.5s ease-in-out,transform 1.5s ease-in-out}
+#curtain:has(~#sorry:not([hidden])){background-color:#0d141a!important}
+#rests{position:fixed;z-index:9;left:0;right:0;bottom:max(26px,env(safe-area-inset-bottom));margin:auto;width:min(460px,88vw);text-align:center;color:#fff3dd;font-size:19px;text-shadow:0 1px 6px #060b0e,0 0 2px #060b0e}
+#rests button{min-height:36px;margin-left:6px;padding:4px 16px;border:1px solid #ffffff55;border-radius:20px;background:#101619b8;color:inherit;font-size:16px}
 #sorry{position:fixed;inset:0;margin:auto;width:min(420px,86vw);height:max-content;color:var(--paper);font-size:21px;text-align:center;padding-top:150px}
 @media (max-width:640px){
 body{font-size:17px}
@@ -112,4 +122,4 @@ aside{left:14px;right:14px;width:auto;bottom:max(14px,env(safe-area-inset-bottom
 @media (max-width:640px) and (max-height:800px){.open #ears{visibility:hidden}}
 @media (max-height:480px) and (min-width:641px){#ears.live~#roll{top:14px;right:260px}}
 @media (pointer:coarse){#mix label{height:44px}#mix input{width:150px}}
-@media (prefers-reduced-motion:reduce){#card,#tag i::after{animation:none}#curtain,#lamp,#tag,#ears,#say,#brushes{transition-duration:.01s}}
+@media (prefers-reduced-motion:reduce){#card,#tag i::after{animation:none}#lamp,#tag,#ears,#say,#brushes{transition-duration:.01s}}

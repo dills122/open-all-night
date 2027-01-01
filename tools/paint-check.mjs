@@ -135,7 +135,7 @@ function walkerTrail(finish) {
   };
   let bright = 0;
   for (const dt of [650, 2680, 4700]) {
-    const t = Date.parse('2027-03-24T08:11:46Z') + dt;
+    const t = Date.parse('2027-03-24T08:11:39Z') + dt;
     view.paint.reset();
     at(t - 42);
     view.draw();
@@ -166,7 +166,7 @@ try {
   await page.goto(url.href);
   await page.waitForFunction(() => window.CAFE, null, { timeout: 60000 });
   const time = '2027-06-18T13:22:10Z';
-  const breakfast = '2027-03-24T08:11:51Z';
+  const breakfast = '2027-03-24T08:11:44Z';
   const cases = {
     daylight: { time, zoom: 1, tick: 41, frames: 24 },
     shadow: { time: breakfast, zoom: 1, light: 'sun', frames: 48 },
@@ -214,7 +214,7 @@ try {
     const after = await page.evaluate(walkerTrail, 'combined');
     console.log('Bright walker trail pixels, Midpoint', before, 'Combined', after);
     assert.ok(before > 0 && after < before * .15, 'Walker left a bright trail');
-    const walk = { time: '2027-03-24T08:11:46Z', zoom: 1.8, tick: 42, frames: 64, w: 1536, h: 768, walk: true };
+    const walk = { time: '2027-03-24T08:11:39Z', zoom: 1.8, tick: 42, frames: 64, w: 1536, h: 768, walk: true };
     const flashes = {};
     for (const name of ['layered', 'combined']) {
       await page.evaluate(name => window.CAFE.setFinish(name), name);

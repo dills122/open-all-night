@@ -87,7 +87,7 @@ test('promoting Walter never changes earlier walks, even after eviction and rest
   const earlier = structuredClone(plan(n))
   const eve = n + 417
   const yesterday = structuredClone(plan(eve))
-  assert.ok(earlier.tracks.some(t => t.id === 'p92' && t.segs[0].v === 1.2))
+  assert.ok(earlier.tracks.some(t => t.id === 'p92' && t.segs[0].v === .95))
   assert.equal(town.people.p92.age, 10)
   const firstShift = structuredClone(plan(eve + 1))
   assert.equal(town.people.p92.age, 18)
